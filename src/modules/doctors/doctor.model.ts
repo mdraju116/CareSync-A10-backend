@@ -73,6 +73,7 @@ const doctorSchema = new Schema(
 
 doctorSchema.index({ specialty: 1, "location.city": 1 });
 doctorSchema.index({ department: 1, status: 1, isVerified: 1 });
+doctorSchema.index({ status: 1, isVerified: 1, department: 1, consultationFee: 1 });
 
 export type DoctorDocument = InferSchemaType<typeof doctorSchema>;
 export const Doctor = model("Doctor", doctorSchema);

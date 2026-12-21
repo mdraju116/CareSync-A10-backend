@@ -4,6 +4,7 @@ import { createApiResponse } from "../../utils/ApiResponse.js";
 import type { DoctorStatus } from "./doctor.model.js";
 import {
   createDoctorProfileSchema,
+  doctorSearchSchema,
   updateDoctorProfileSchema,
   updateDoctorStatusSchema,
   updateDoctorVerificationSchema,
@@ -12,7 +13,7 @@ import {
   createDoctorProfile,
   getPublicDoctor,
   listDoctorApplications,
-  listPublicDoctors,
+  searchPublicDoctors,
   updateDoctorStatus,
   updateDoctorVerification,
   updateOwnDoctorProfile,
@@ -20,9 +21,11 @@ import {
 
 const applicationStatuses = ["Pending", "Approved", "Rejected", "Suspended"] as const;
 
-export async function listPublicDoctorsController(_request: Request, response: Response): Promise<void> {
-  const doctors = await listPublicDoctors();
-  response.status(200).json(createApiResponse("Doctors loaded.", doctors));
+export async function listPublicDoctorsController(request: Request, response: Response): Promise<void> {
+  const parsed = doctorSearchSchema.safeParse(request.query);
+  if (!parsed.success) throw new ApiError(400, "Doctor search query is invalid.", parsed.error.issues);
+  const result = await searchPublicDoctors(parsed.data);
+  response.status(200).json(createApiResponse("Doctors loaded.", result));
 }
 
 export async function getPublicDoctorController(request: Request, response: Response): Promise<void> {

@@ -1,6 +1,8 @@
 import { ApiError } from "../../utils/ApiError.js";
+import { Types, type PipelineStage } from "mongoose";
 import { Department } from "../departments/department.model.js";
 import { Doctor, type DoctorStatus } from "./doctor.model.js";
+import type { DoctorSearchInput } from "./doctor.validation.js";
 
 interface DoctorProfileInput {
   specialty?: string;
@@ -23,12 +25,69 @@ async function resolveDepartment(departmentId?: string) {
   return department._id;
 }
 
-export async function listPublicDoctors() {
-  const doctors = await Doctor.find({ status: "Approved", isVerified: true })
-    .sort({ createdAt: -1 })
-    .populate({ path: "user", select: "name avatarUrl", match: { isActive: true } })
-    .populate("department", "name slug");
-  return doctors.filter((doctor) => doctor.user !== null);
+export async function searchPublicDoctors(query: DoctorSearchInput) {
+  const match: Record<string, unknown> = { status: "Approved", isVerified: true };
+  if (query.departmentId) match.department = new Types.ObjectId(query.departmentId);
+  if (query.minFee !== undefined || query.maxFee !== undefined) {
+    match.consultationFee = {
+      ...(query.minFee !== undefined ? { $gte: query.minFee } : {}),
+      ...(query.maxFee !== undefined ? { $lte: query.maxFee } : {}),
+    };
+  }
+  if (query.location) {
+    const locationRegex = new RegExp(escapeRegex(query.location), "i");
+    match.$or = [{ "location.city": locationRegex }, { "location.address": locationRegex }];
+  }
+
+  const pipeline: PipelineStage[] = [
+    { $match: match as PipelineStage.Match["$match"] },
+    {
+      $lookup: {
+        from: "users",
+        localField: "user",
+        foreignField: "_id",
+        as: "profile",
+      },
+    },
+    { $unwind: "$profile" },
+    { $match: { "profile.isActive": true } },
+  ];
+  if (query.q) {
+    const searchRegex = new RegExp(escapeRegex(query.q), "i");
+    pipeline.push({ $match: { $or: [{ specialty: searchRegex }, { "profile.name": searchRegex }] } });
+  }
+
+  const sortField = query.sortBy === "fee" ? "consultationFee" : query.sortBy === "name" ? "profile.name" : "createdAt";
+  const skip = (query.page - 1) * query.limit;
+  pipeline.push({
+    $facet: {
+      doctors: [
+        { $sort: { [sortField]: query.sortOrder === "asc" ? 1 : -1, _id: 1 } },
+        { $skip: skip },
+        { $limit: query.limit },
+        { $project: { profile: 0 } },
+      ],
+      totals: [{ $count: "count" }],
+    },
+  });
+
+  const [result] = await Doctor.aggregate(pipeline);
+  const total = result?.totals[0]?.count ?? 0;
+  const doctors = await Doctor.populate(result?.doctors ?? [], [
+    { path: "user", select: "name avatarUrl" },
+    { path: "department", select: "name slug" },
+  ]);
+  return {
+    doctors,
+    pagination: {
+      page: query.page,
+      limit: query.limit,
+      total,
+      totalPages: Math.ceil(total / query.limit),
+      hasNextPage: query.page * query.limit < total,
+      hasPreviousPage: query.page > 1,
+    },
+  };
 }
 
 export async function getPublicDoctor(doctorId: string) {
@@ -101,4 +160,8 @@ export async function updateDoctorVerification(doctorId: string, isVerified: boo
     .populate("department", "name slug");
   if (!doctor) throw new ApiError(404, "Doctor profile was not found.");
   return doctor;
+}
+
+function escapeRegex(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }

@@ -32,3 +32,21 @@ export const updateDoctorStatusSchema = z.object({
 export const updateDoctorVerificationSchema = z.object({
   isVerified: z.boolean(),
 });
+
+export const doctorSearchSchema = z.object({
+  q: z.string().trim().min(1).max(100).optional(),
+  departmentId: z.string().regex(/^[a-f\d]{24}$/i, "Department ID must be a MongoDB ObjectId.").optional(),
+  minFee: z.coerce.number().finite().min(0).optional(),
+  maxFee: z.coerce.number().finite().min(0).optional(),
+  location: z.string().trim().min(1).max(100).optional(),
+  sortBy: z.enum(["fee", "name", "createdAt"]).default("createdAt"),
+  sortOrder: z.enum(["asc", "desc"]).default("desc"),
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(100).default(10),
+}).superRefine((query, context) => {
+  if (query.minFee !== undefined && query.maxFee !== undefined && query.minFee > query.maxFee) {
+    context.addIssue({ code: "custom", path: ["minFee"], message: "Minimum fee cannot exceed maximum fee." });
+  }
+});
+
+export type DoctorSearchInput = z.infer<typeof doctorSearchSchema>;
