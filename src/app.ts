@@ -1,18 +1,50 @@
 import express from "express";
+import cors from "cors";
+import { env } from "./config/env.js";
+import { errorHandler } from "./middlewares/error.middleware.js";
+import { notFound } from "./middlewares/notFound.middleware.js";
+import { requestLogger } from "./middlewares/requestLogger.middleware.js";
+import { ApiError } from "./utils/ApiError.js";
+import { asyncHandler } from "./utils/asyncHandler.js";
+import { createApiResponse } from "./utils/ApiResponse.js";
 
 const app = express();
 
+app.use(requestLogger);
+app.use(
+  cors({
+    origin(origin, callback) {
+      if (!origin || origin === env.clientOrigin) {
+        callback(null, true);
+        return;
+      }
+
+      callback(new ApiError(403, "Origin is not allowed by CORS."));
+    },
+    credentials: true,
+  }),
+);
 app.use(express.json());
 
 app.get("/api/health", (_request, response) => {
-  response.status(200).json({
-    success: true,
-    message: "CareSync API is healthy",
-    data: {
+  response.status(200).json(
+    createApiResponse("CareSync API is healthy", {
       service: "caresync-backend",
       status: "ok",
-    },
-  });
+    }),
+  );
 });
+
+if (env.nodeEnv !== "production") {
+  app.get(
+    "/api/_dev/error",
+    asyncHandler(async () => {
+      throw new Error("Controlled development error.");
+    }),
+  );
+}
+
+app.use(notFound);
+app.use(errorHandler);
 
 export default app;
