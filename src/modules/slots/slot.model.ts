@@ -34,6 +34,11 @@ const slotSchema = new Schema(
       enum: consultationModes,
       required: true,
     },
+    isBooked: {
+      type: Boolean,
+      default: false,
+      required: true,
+    },
   },
   { timestamps: true },
 );

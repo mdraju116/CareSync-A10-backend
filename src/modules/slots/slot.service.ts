@@ -30,7 +30,7 @@ async function assertNoOverlap(
 
 export async function listPublicSlots(query: SlotListQuery) {
   const approvedDoctors = await Doctor.find({ status: "Approved", isVerified: true }).distinct("_id");
-  const filter: Record<string, unknown> = { doctor: { $in: approvedDoctors } };
+  const filter: Record<string, unknown> = { doctor: { $in: approvedDoctors }, isBooked: false };
   if (query.doctorId) {
     filter.doctor = { $in: approvedDoctors, $eq: new Types.ObjectId(query.doctorId) };
   }
@@ -61,20 +61,28 @@ export async function updateOwnSlot(userId: string, slotId: string, input: Updat
   const doctor = await getDoctorForOperator(userId);
   const slot = await Slot.findOne({ _id: slotId, doctor: doctor._id });
   if (!slot) throw new ApiError(404, "Slot was not found for this doctor.");
+  if (slot.isBooked) throw new ApiError(409, "A booked slot cannot be changed.");
 
   const nextDate = input.date ?? slot.date;
   const nextStartTime = input.startTime ?? slot.startTime;
   const nextEndTime = input.endTime ?? slot.endTime;
   await assertNoOverlap(doctor._id, nextDate, nextStartTime, nextEndTime, slot._id);
-  Object.assign(slot, input);
-  await slot.save();
-  return slot.populate("doctor", "specialty clinicName");
+  const updated = await Slot.findOneAndUpdate(
+    { _id: slot._id, doctor: doctor._id, isBooked: false },
+    { $set: input },
+    { new: true, runValidators: true },
+  );
+  if (!updated) throw new ApiError(409, "A booked slot cannot be changed.");
+  return updated.populate("doctor", "specialty clinicName");
 }
 
 export async function deleteOwnSlot(userId: string, slotId: string) {
   if (!/^[a-f\d]{24}$/i.test(slotId)) throw new ApiError(400, "Slot ID is invalid.");
   const doctor = await getDoctorForOperator(userId);
-  const slot = await Slot.findOneAndDelete({ _id: slotId, doctor: doctor._id });
-  if (!slot) throw new ApiError(404, "Slot was not found for this doctor.");
+  const slot = await Slot.findOneAndDelete({ _id: slotId, doctor: doctor._id, isBooked: false });
+  if (!slot) {
+    if (await Slot.exists({ _id: slotId, doctor: doctor._id })) throw new ApiError(409, "A booked slot cannot be deleted.");
+    throw new ApiError(404, "Slot was not found for this doctor.");
+  }
   return slot;
 }
