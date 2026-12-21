@@ -2,7 +2,7 @@ import type { Request, RequestHandler, Response } from "express";
 import { env } from "../../config/env.js";
 import { ApiError } from "../../utils/ApiError.js";
 import { createApiResponse } from "../../utils/ApiResponse.js";
-import { getSessionUser, login, loginWithGoogle, register } from "./auth.service.js";
+import { login, loginWithGoogle, register } from "./auth.service.js";
 import { googleLoginSchema, loginSchema, registerSchema } from "./auth.validation.js";
 
 const sessionCookieName = "caresync_session";
@@ -43,10 +43,8 @@ export async function googleLoginController(request: Request, response: Response
 }
 
 export async function sessionController(request: Request, response: Response): Promise<void> {
-  const token = request.cookies?.[sessionCookieName];
-  if (typeof token !== "string") throw new ApiError(401, "Authentication is required.");
-  const user = await getSessionUser(token);
-  response.status(200).json(createApiResponse("Current session loaded.", { user }));
+  if (!request.authUser) throw new ApiError(401, "Authentication is required.");
+  response.status(200).json(createApiResponse("Current session loaded.", { user: request.authUser }));
 }
 
 export const logoutController: RequestHandler = (_request, response) => {

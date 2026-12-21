@@ -15,12 +15,14 @@ export interface PublicUser {
   id: string;
   name: string;
   email: string;
-  role: string;
+  role: UserRole;
   phone?: string;
   avatarUrl?: string;
 }
 
-function toPublicUser(user: { _id: mongoose.Types.ObjectId; name: string; email: string; role: string; phone?: string | null; avatarUrl?: string | null }): PublicUser {
+export type UserRole = "Admin" | "Operator" | "User";
+
+function toPublicUser(user: { _id: mongoose.Types.ObjectId; name: string; email: string; role: UserRole; phone?: string | null; avatarUrl?: string | null }): PublicUser {
   return {
     id: user._id.toString(),
     name: user.name,
@@ -31,7 +33,7 @@ function toPublicUser(user: { _id: mongoose.Types.ObjectId; name: string; email:
   };
 }
 
-export function createSessionToken(user: { _id: mongoose.Types.ObjectId; role: string }): string {
+export function createSessionToken(user: { _id: mongoose.Types.ObjectId; role: UserRole }): string {
   return jwt.sign({ role: user.role }, env.jwtSecret, {
     algorithm: "HS256",
     subject: user._id.toString(),
