@@ -39,8 +39,32 @@ try {
   throw new Error("CLIENT_URL must be a valid HTTP or HTTPS URL.");
 }
 
+const jwtSecret = process.env.JWT_SECRET?.trim();
+if (!jwtSecret || jwtSecret.length < 32) {
+  throw new Error("JWT_SECRET is required and must contain at least 32 characters.");
+}
+
+const jwtExpiresIn = process.env.JWT_EXPIRES_IN?.trim() || "7d";
+const googleClientId = process.env.GOOGLE_CLIENT_ID?.trim() || undefined;
+const initialAdminName = process.env.INITIAL_ADMIN_NAME?.trim() || undefined;
+const initialAdminEmail = process.env.INITIAL_ADMIN_EMAIL?.trim().toLowerCase() || undefined;
+const initialAdminPassword = process.env.INITIAL_ADMIN_PASSWORD || undefined;
+const initialAdminValues = [initialAdminName, initialAdminEmail, initialAdminPassword];
+if (initialAdminValues.some(Boolean) && !initialAdminValues.every(Boolean)) {
+  throw new Error("Set INITIAL_ADMIN_NAME, INITIAL_ADMIN_EMAIL, and INITIAL_ADMIN_PASSWORD together.");
+}
+if (initialAdminPassword && (initialAdminPassword.length < 6 || !/[A-Z]/.test(initialAdminPassword) || !/[a-z]/.test(initialAdminPassword))) {
+  throw new Error("INITIAL_ADMIN_PASSWORD must be at least 6 characters and include uppercase and lowercase letters.");
+}
+
 export const env = {
   databaseUrl,
+  googleClientId,
+  initialAdminEmail,
+  initialAdminName,
+  initialAdminPassword,
+  jwtExpiresIn,
+  jwtSecret,
   nodeEnv,
   port,
   clientOrigin,

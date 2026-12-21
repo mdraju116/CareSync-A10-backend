@@ -1,5 +1,6 @@
 import express from "express";
 import cors from "cors";
+import cookieParser from "cookie-parser";
 import { env } from "./config/env.js";
 import { errorHandler } from "./middlewares/error.middleware.js";
 import { notFound } from "./middlewares/notFound.middleware.js";
@@ -7,6 +8,7 @@ import { requestLogger } from "./middlewares/requestLogger.middleware.js";
 import { ApiError } from "./utils/ApiError.js";
 import { asyncHandler } from "./utils/asyncHandler.js";
 import { createApiResponse } from "./utils/ApiResponse.js";
+import { authRouter } from "./modules/auth/auth.route.js";
 
 const app = express();
 
@@ -25,6 +27,9 @@ app.use(
   }),
 );
 app.use(express.json());
+app.use(cookieParser());
+
+app.use("/api/auth", authRouter);
 
 app.get("/api/health", (_request, response) => {
   response.status(200).json(
