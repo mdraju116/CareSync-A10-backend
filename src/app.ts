@@ -11,6 +11,7 @@ import { createApiResponse } from "./utils/ApiResponse.js";
 import { authRouter } from "./modules/auth/auth.route.js";
 import { departmentRouter } from "./modules/departments/department.route.js";
 import { doctorRouter } from "./modules/doctors/doctor.route.js";
+import { slotRouter } from "./modules/slots/slot.route.js";
 
 const app = express();
 
@@ -34,6 +35,7 @@ app.use(cookieParser());
 app.use("/api/auth", authRouter);
 app.use("/api/departments", departmentRouter);
 app.use("/api/doctors", doctorRouter);
+app.use("/api/slots", slotRouter);
 
 app.get("/api/health", (_request, response) => {
   response.status(200).json(
