@@ -1,12 +1,15 @@
-import "dotenv/config";
 import app from "./app.js";
+import { connectDatabase } from "./config/database.js";
+import { env } from "./config/env.js";
 
-const port = Number(process.env.PORT ?? 5000);
-
-if (!Number.isInteger(port) || port < 1 || port > 65535) {
-  throw new Error("PORT must be an integer between 1 and 65535.");
+async function startServer(): Promise<void> {
+  await connectDatabase();
+  app.listen(env.port, () => {
+    console.log(`CareSync API listening on port ${env.port}`);
+  });
 }
 
-app.listen(port, () => {
-  console.log(`CareSync API listening on port ${port}`);
+void startServer().catch((error: unknown) => {
+  console.error("Server startup aborted because the database is unavailable.");
+  process.exitCode = 1;
 });
