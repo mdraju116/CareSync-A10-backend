@@ -1,6 +1,7 @@
 import { Schema, model, type InferSchemaType } from "mongoose";
 
 export const doctorStatuses = ["Pending", "Approved", "Rejected", "Suspended"] as const;
+export type DoctorStatus = (typeof doctorStatuses)[number];
 
 const doctorSchema = new Schema(
   {
@@ -16,6 +17,10 @@ const doctorSchema = new Schema(
       trim: true,
       minlength: 2,
       maxlength: 100,
+    },
+    department: {
+      type: Schema.Types.ObjectId,
+      ref: "Department",
     },
     qualifications: {
       type: [String],
@@ -67,6 +72,7 @@ const doctorSchema = new Schema(
 );
 
 doctorSchema.index({ specialty: 1, "location.city": 1 });
+doctorSchema.index({ department: 1, status: 1, isVerified: 1 });
 
 export type DoctorDocument = InferSchemaType<typeof doctorSchema>;
 export const Doctor = model("Doctor", doctorSchema);
