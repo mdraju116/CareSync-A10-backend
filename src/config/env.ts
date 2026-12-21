@@ -1,6 +1,7 @@
 import "dotenv/config";
 
 const databaseUrl = process.env.MONGODB_URI?.trim();
+const databaseName = process.env.MONGODB_DB_NAME?.trim() || "caresync_db";
 
 if (!databaseUrl) {
   throw new Error("MONGODB_URI is required. Set it in the backend .env file.");
@@ -58,6 +59,7 @@ if (initialAdminPassword && (initialAdminPassword.length < 6 || !/[A-Z]/.test(in
 }
 
 export const env = {
+  databaseName,
   databaseUrl,
   googleClientId,
   initialAdminEmail,
