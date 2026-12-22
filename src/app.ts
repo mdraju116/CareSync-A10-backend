@@ -14,6 +14,7 @@ import { doctorRouter } from "./modules/doctors/doctor.route.js";
 import { slotRouter } from "./modules/slots/slot.route.js";
 import { appointmentRouter } from "./modules/appointments/appointment.route.js";
 import { paymentRouter } from "./modules/payments/payment.route.js";
+import { analyticsRouter } from "./modules/analytics/analytics.route.js";
 
 const app = express();
 
@@ -41,6 +42,7 @@ app.use("/api/doctors", doctorRouter);
 app.use("/api/slots", slotRouter);
 app.use("/api/appointments", appointmentRouter);
 app.use("/api/payments", paymentRouter);
+app.use("/api/analytics", analyticsRouter);
 
 app.get("/api/health", (_request, response) => {
   response.status(200).json(
