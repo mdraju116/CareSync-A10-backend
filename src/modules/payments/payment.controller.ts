@@ -1,7 +1,7 @@
 import type { Request, Response } from "express";
 import { ApiError } from "../../utils/ApiError.js";
 import { createApiResponse } from "../../utils/ApiResponse.js";
-import { handlePaymentCallback, initiateAppointmentPayment, listPatientPayments } from "./payment.service.js";
+import { handlePaymentCallback, initiateAppointmentPayment, listAdminPayments, listPatientPayments } from "./payment.service.js";
 
 export async function initiatePaymentController(request: Request, response: Response): Promise<void> {
   if (!request.authUser) throw new ApiError(401, "Authentication is required.");
@@ -34,3 +34,14 @@ export async function listMyPaymentsController(request: Request, response: Respo
   response.status(200).json(createApiResponse("Payment history loaded.", payments));
 }
 
+
+export async function listAdminPaymentsController(request: Request, response: Response): Promise<void> {
+  if (!request.authUser) throw new ApiError(401, "Authentication is required.");
+  const page = Number(request.query.page ?? 1);
+  const limit = Number(request.query.limit ?? 25);
+  if (!Number.isInteger(page) || page < 1 || !Number.isInteger(limit) || limit < 1 || limit > 100) {
+    throw new ApiError(400, "Payment pagination is invalid.");
+  }
+  const result = await listAdminPayments(page, limit);
+  response.status(200).json(createApiResponse("Payment transactions loaded.", result));
+}

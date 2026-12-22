@@ -8,3 +8,13 @@ export const updateOwnProfileSchema = z.object({
 export const uploadAvatarSchema = z.object({
   image: z.string().min(1).max(5_600_000),
 });
+
+export const adminUsersQuerySchema = z.object({
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(100).default(25),
+});
+
+export const updateAdminUserSchema = z.object({
+  role: z.enum(["Admin", "Operator", "User"]).optional(),
+  isActive: z.boolean().optional(),
+}).strict().refine((value) => Object.keys(value).length > 0, "At least one account field is required.");

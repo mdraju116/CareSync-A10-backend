@@ -28,6 +28,25 @@ async function gatewayRequest(url: URL, init: RequestInit): Promise<GatewayRecor
   return data as GatewayRecord;
 }
 
+export async function listAdminPayments(page: number, limit: number) {
+  const [transactions, total] = await Promise.all([
+    Payment.find({})
+      .select("appointment patient tranId bankTransactionId amount currency status paidAt createdAt")
+      .sort({ createdAt: -1 })
+      .skip((page - 1) * limit)
+      .limit(limit)
+      .populate({ path: "patient", select: "name email" })
+      .populate({
+        path: "appointment",
+        select: "date startTime endTime status doctor",
+        populate: { path: "doctor", select: "specialty registrationNumber clinicName" },
+      })
+      .lean(),
+    Payment.countDocuments({}),
+  ]);
+  return { transactions, pagination: { page, limit, total, totalPages: Math.ceil(total / limit) } };
+}
+
 export async function listPatientPayments(patientId: string) {
   return Payment.find({ patient: patientId })
     .select("appointment tranId bankTransactionId amount currency status paidAt createdAt updatedAt")

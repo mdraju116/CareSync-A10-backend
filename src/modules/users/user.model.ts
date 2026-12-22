@@ -1,6 +1,7 @@
 import { Schema, model, type InferSchemaType } from "mongoose";
 
 export const userRoles = ["Admin", "Operator", "User"] as const;
+export type UserRole = (typeof userRoles)[number];
 
 const userSchema = new Schema(
   {

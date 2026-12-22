@@ -1,6 +1,6 @@
 import { env } from "../../config/env.js";
 import { ApiError } from "../../utils/ApiError.js";
-import { User } from "./user.model.js";
+import { User, type UserRole } from "./user.model.js";
 
 const publicUserFields = "name email role phone avatarUrl isActive createdAt updatedAt";
 
@@ -77,4 +77,30 @@ export async function uploadOwnAvatar(userId: string, image: string) {
     }
     throw new ApiError(503, "Image hosting is temporarily unavailable.");
   }
+}
+
+export async function listAdminUsers(page: number, limit: number) {
+  const filter = {};
+  const [users, total] = await Promise.all([
+    User.find(filter).select(publicUserFields).sort({ createdAt: -1 }).skip((page - 1) * limit).limit(limit).lean(),
+    User.countDocuments(filter),
+  ]);
+  return { users, pagination: { page, limit, total, totalPages: Math.ceil(total / limit) } };
+}
+
+export async function updateAdminUser(actorId: string, userId: string, input: { role?: UserRole; isActive?: boolean }) {
+  if (!/^[a-f\d]{24}$/i.test(userId)) throw new ApiError(400, "User ID is invalid.");
+  if (actorId === userId) throw new ApiError(409, "You cannot change your own role or account status.");
+  const current = await User.findById(userId).select("role isActive");
+  if (!current) throw new ApiError(404, "User account was not found.");
+  const demotesActiveAdmin = current.role === "Admin" && current.isActive &&
+    ((input.role !== undefined && input.role !== "Admin") || input.isActive === false);
+  if (demotesActiveAdmin && await User.countDocuments({ role: "Admin", isActive: true }) <= 1) {
+    throw new ApiError(409, "At least one active admin account must remain.");
+  }
+  const user = await User.findByIdAndUpdate(userId, { $set: input }, { new: true, runValidators: true })
+    .select(publicUserFields)
+    .lean();
+  if (!user) throw new ApiError(404, "User account was not found.");
+  return user;
 }
