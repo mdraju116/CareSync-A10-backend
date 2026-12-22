@@ -15,6 +15,9 @@ import { slotRouter } from "./modules/slots/slot.route.js";
 import { appointmentRouter } from "./modules/appointments/appointment.route.js";
 import { paymentRouter } from "./modules/payments/payment.route.js";
 import { analyticsRouter } from "./modules/analytics/analytics.route.js";
+import { aiRouter } from "./modules/ai/ai.route.js";
+import { contactRouter } from "./modules/contact/contact.route.js";
+import { reviewRouter } from "./modules/reviews/review.route.js";
 
 const app = express();
 
@@ -43,6 +46,9 @@ app.use("/api/slots", slotRouter);
 app.use("/api/appointments", appointmentRouter);
 app.use("/api/payments", paymentRouter);
 app.use("/api/analytics", analyticsRouter);
+app.use("/api/reviews", reviewRouter);
+app.use("/api/ai", aiRouter);
+app.use("/api/contact", contactRouter);
 
 app.get("/api/health", (_request, response) => {
   response.status(200).json(

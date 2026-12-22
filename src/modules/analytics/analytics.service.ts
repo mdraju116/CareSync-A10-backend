@@ -4,6 +4,7 @@ import { Appointment, type AppointmentStatus } from "../appointments/appointment
 import { Doctor } from "../doctors/doctor.model.js";
 import { Payment } from "../payments/payment.model.js";
 import { User } from "../users/user.model.js";
+import { Review } from "../reviews/review.model.js";
 
 function monthlyAppointmentsPipeline(match: Record<string, unknown>) {
   return [
@@ -27,15 +28,11 @@ async function paidRevenueForDoctor(doctorId: mongoose.Types.ObjectId) {
 }
 
 async function averageRatingForDoctor(doctorId: mongoose.Types.ObjectId) {
-  // The reviews collection is introduced in the next milestone; an empty collection yields zero reviews.
-  const [result] = await mongoose.connection.collection("reviews").aggregate<{
-    averageRating: number;
-    reviewCount: number;
-  }>([
+  const [result] = await Review.aggregate([
     { $match: { doctor: doctorId } },
     { $group: { _id: "$doctor", averageRating: { $avg: "$rating" }, reviewCount: { $sum: 1 } } },
     { $project: { _id: 0, averageRating: { $round: ["$averageRating", 2] }, reviewCount: 1 } },
-  ]).toArray();
+  ]);
   return result ?? { averageRating: 0, reviewCount: 0 };
 }
 

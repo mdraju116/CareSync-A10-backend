@@ -2,6 +2,7 @@ import { ApiError } from "../../utils/ApiError.js";
 import { Types, type PipelineStage } from "mongoose";
 import { Department } from "../departments/department.model.js";
 import { Doctor, type DoctorStatus } from "./doctor.model.js";
+import { getDoctorRatingSummaries } from "../reviews/review.service.js";
 import type { DoctorSearchInput } from "./doctor.validation.js";
 
 interface DoctorProfileInput {
@@ -73,12 +74,20 @@ export async function searchPublicDoctors(query: DoctorSearchInput) {
 
   const [result] = await Doctor.aggregate(pipeline);
   const total = result?.totals[0]?.count ?? 0;
-  const doctors = await Doctor.populate(result?.doctors ?? [], [
+  const populatedDoctors = await Doctor.populate(result?.doctors ?? [], [
     { path: "user", select: "name avatarUrl" },
     { path: "department", select: "name slug" },
   ]);
+  const doctors = populatedDoctors as unknown as Array<{
+    _id: Types.ObjectId;
+    toObject: () => Record<string, unknown>;
+  }>;
+  const ratings = await getDoctorRatingSummaries(doctors.map((doctor) => doctor._id));
   return {
-    doctors,
+    doctors: doctors.map((doctor) => ({
+      ...doctor.toObject(),
+      rating: ratings.get(String(doctor._id)) ?? { averageRating: 0, reviewCount: 0 },
+    })),
     pagination: {
       page: query.page,
       limit: query.limit,
@@ -96,7 +105,8 @@ export async function getPublicDoctor(doctorId: string) {
     .populate({ path: "user", select: "name avatarUrl", match: { isActive: true } })
     .populate("department", "name slug");
   if (!doctor?.user) throw new ApiError(404, "Verified doctor was not found.");
-  return doctor;
+  const ratings = await getDoctorRatingSummaries([doctor._id]);
+  return { ...doctor.toObject(), rating: ratings.get(String(doctor._id)) ?? { averageRating: 0, reviewCount: 0 } };
 }
 
 export async function listDoctorApplications(status: DoctorStatus = "Pending") {
