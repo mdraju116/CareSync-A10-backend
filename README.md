@@ -50,16 +50,18 @@ All routes are under `/api`. Authenticated requests use the `caresync_session` H
 | --- | --- | --- |
 | Health | `GET /health` | Public |
 | Auth | `POST /auth/register`, `POST /auth/login`, `POST /auth/google`, `GET /auth/me`, `POST /auth/logout` | Public/session |
-| Users | `GET /users/me`, `PATCH /users/me`, `POST /users/me/avatar` | Signed-in user |
+| Users | `GET /users/me`, `PATCH /users/me`, `POST /users/me/avatar`, paginated `GET /users/admin`, `PATCH /users/:userId/admin` | Signed-in user; admin management routes require Admin |
 | Departments | `GET /departments`, `GET /departments/:departmentId`, department `POST`/`PATCH`/`DELETE` | Reads public; writes Admin |
 | Doctors | `GET /doctors`, `GET /doctors/:doctorId`, `POST /doctors/me`, `PATCH /doctors/me`, admin applications/status/verification routes | Public, Operator, or Admin by route |
 | Slots | `GET /slots`, `GET /slots/me`, slot `POST`/`PATCH`/`DELETE` | Reads public; management Operator |
 | Appointments | booking, patient upcoming/completed, operator queue, cancellation, progress, attendance, consultation, patient details, prescriptions | Patient/Operator/Admin by route |
-| Payments | `POST /payments/initiate`, `GET` or `POST /payments/callback/:kind` | Patient initiation; gateway callbacks public and validated server-side |
+| Payments | `POST /payments/initiate`, patient `GET /payments/my`, paginated admin `GET /payments/admin`, `GET` or `POST /payments/callback/:kind` | Patient/admin by route; gateway callbacks public and validated server-side |
 | Analytics | `GET /analytics/operator`, `GET /analytics/admin` | Operator, Admin |
 | Reviews | `POST /reviews`, `GET /reviews/doctor/:doctorId` | Patient submission; public listing |
 | AI | `POST /ai/chat` | Public, rate limited |
 | Contact | `POST /contact` | Public, rate limited |
+
+Admin user updates return only public account fields. An admin cannot change their own role or active status, and the last active admin cannot be demoted or suspended. Admin payment listings omit gateway session secrets.
 
 ### Profile and avatar requests
 
