@@ -78,14 +78,11 @@ export async function searchPublicDoctors(query: DoctorSearchInput) {
     { path: "user", select: "name avatarUrl" },
     { path: "department", select: "name slug" },
   ]);
-  const doctors = populatedDoctors as unknown as Array<{
-    _id: Types.ObjectId;
-    toObject: () => Record<string, unknown>;
-  }>;
+  const doctors = populatedDoctors as unknown as Array<Record<string, unknown> & { _id: Types.ObjectId }>;
   const ratings = await getDoctorRatingSummaries(doctors.map((doctor) => doctor._id));
   return {
     doctors: doctors.map((doctor) => ({
-      ...doctor.toObject(),
+      ...doctor,
       rating: ratings.get(String(doctor._id)) ?? { averageRating: 0, reviewCount: 0 },
     })),
     pagination: {
