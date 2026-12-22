@@ -28,6 +28,13 @@ async function gatewayRequest(url: URL, init: RequestInit): Promise<GatewayRecor
   return data as GatewayRecord;
 }
 
+export async function listPatientPayments(patientId: string) {
+  return Payment.find({ patient: patientId })
+    .select("appointment tranId bankTransactionId amount currency status paidAt createdAt updatedAt")
+    .sort({ createdAt: -1 })
+    .lean();
+}
+
 export async function initiateAppointmentPayment(patientId: string, appointmentId: string) {
   if (!/^[a-f\d]{24}$/i.test(appointmentId)) throw new ApiError(400, "Appointment ID is invalid.");
   const config = requireGatewayConfig();
@@ -153,3 +160,4 @@ export async function handlePaymentCallback(kind: "success" | "fail" | "cancel" 
   }
   return updated;
 }
+

@@ -1,7 +1,7 @@
 import type { Request, Response } from "express";
 import { ApiError } from "../../utils/ApiError.js";
 import { createApiResponse } from "../../utils/ApiResponse.js";
-import { handlePaymentCallback, initiateAppointmentPayment } from "./payment.service.js";
+import { handlePaymentCallback, initiateAppointmentPayment, listPatientPayments } from "./payment.service.js";
 
 export async function initiatePaymentController(request: Request, response: Response): Promise<void> {
   if (!request.authUser) throw new ApiError(401, "Authentication is required.");
@@ -27,3 +27,10 @@ export async function paymentCallbackController(request: Request, response: Resp
     payment,
   ));
 }
+
+export async function listMyPaymentsController(request: Request, response: Response): Promise<void> {
+  if (!request.authUser) throw new ApiError(401, "Authentication is required.");
+  const payments = await listPatientPayments(request.authUser.id);
+  response.status(200).json(createApiResponse("Payment history loaded.", payments));
+}
+
