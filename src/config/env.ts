@@ -47,6 +47,16 @@ if (!jwtSecret || jwtSecret.length < 32) {
 
 const jwtExpiresIn = process.env.JWT_EXPIRES_IN?.trim() || "7d";
 const googleClientId = process.env.GOOGLE_CLIENT_ID?.trim() || undefined;
+const sslcommerzStoreId = process.env.SSLCOMMERZ_STORE_ID?.trim() || undefined;
+const sslcommerzStorePassword = process.env.SSLCOMMERZ_STORE_PASSWORD?.trim() || undefined;
+const sslcommerzIsLive = process.env.SSLCOMMERZ_IS_LIVE === "true";
+const apiBaseUrl = process.env.API_BASE_URL?.trim() || `http://localhost:${port}`;
+try {
+  const parsedApiBaseUrl = new URL(apiBaseUrl);
+  if (parsedApiBaseUrl.protocol !== "http:" && parsedApiBaseUrl.protocol !== "https:") throw new Error();
+} catch {
+  throw new Error("API_BASE_URL must be a valid HTTP or HTTPS URL.");
+}
 const initialAdminName = process.env.INITIAL_ADMIN_NAME?.trim() || undefined;
 const initialAdminEmail = process.env.INITIAL_ADMIN_EMAIL?.trim().toLowerCase() || undefined;
 const initialAdminPassword = process.env.INITIAL_ADMIN_PASSWORD || undefined;
@@ -62,6 +72,10 @@ export const env = {
   databaseName,
   databaseUrl,
   googleClientId,
+  sslcommerzStoreId,
+  sslcommerzStorePassword,
+  sslcommerzIsLive,
+  apiBaseUrl: apiBaseUrl.replace(/\/$/, ""),
   initialAdminEmail,
   initialAdminName,
   initialAdminPassword,

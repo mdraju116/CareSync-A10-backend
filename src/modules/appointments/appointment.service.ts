@@ -13,7 +13,7 @@ export async function bookAppointment(patientId: string, slotId: string) {
   const slotObjectId = new Types.ObjectId(slotId);
   const slot = await Slot.findById(slotObjectId);
   if (!slot) throw new ApiError(404, "Slot was not found.");
-  if (slot.isBooked || await Appointment.exists({ slot: slotObjectId, status: "Confirmed" })) {
+  if (slot.isBooked || await Appointment.exists({ slot: slotObjectId, status: { $in: ["Pending", "Confirmed"] } })) {
     throw new ApiError(409, "This slot is already booked.");
   }
 
@@ -26,7 +26,7 @@ export async function bookAppointment(patientId: string, slotId: string) {
   const overlappingAppointment = await Appointment.exists({
     doctor: doctor._id,
     date: slot.date,
-    status: "Confirmed",
+    status: { $in: ["Pending", "Confirmed"] },
     startTime: { $lt: slot.endTime },
     endTime: { $gt: slot.startTime },
   });
@@ -48,7 +48,7 @@ export async function bookAppointment(patientId: string, slotId: string) {
       startTime: slot.startTime,
       endTime: slot.endTime,
       consultationFee: slot.consultationFee,
-      status: "Confirmed",
+      status: "Pending",
     });
     return appointment;
   } catch (error) {

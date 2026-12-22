@@ -13,6 +13,7 @@ import { departmentRouter } from "./modules/departments/department.route.js";
 import { doctorRouter } from "./modules/doctors/doctor.route.js";
 import { slotRouter } from "./modules/slots/slot.route.js";
 import { appointmentRouter } from "./modules/appointments/appointment.route.js";
+import { paymentRouter } from "./modules/payments/payment.route.js";
 
 const app = express();
 
@@ -31,6 +32,7 @@ app.use(
   }),
 );
 app.use(express.json());
+app.use(express.urlencoded({ extended: false }));
 app.use(cookieParser());
 
 app.use("/api/auth", authRouter);
@@ -38,6 +40,7 @@ app.use("/api/departments", departmentRouter);
 app.use("/api/doctors", doctorRouter);
 app.use("/api/slots", slotRouter);
 app.use("/api/appointments", appointmentRouter);
+app.use("/api/payments", paymentRouter);
 
 app.get("/api/health", (_request, response) => {
   response.status(200).json(

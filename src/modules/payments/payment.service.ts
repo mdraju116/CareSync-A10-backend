@@ -1,0 +1,155 @@
+import { randomUUID } from "node:crypto";
+import mongoose from "mongoose";
+import { env } from "../../config/env.js";
+import { ApiError } from "../../utils/ApiError.js";
+import { Appointment } from "../appointments/appointment.model.js";
+import { Slot } from "../slots/slot.model.js";
+import { User } from "../users/user.model.js";
+import { Payment } from "./payment.model.js";
+
+type GatewayRecord = Record<string, unknown>;
+
+function gatewayBaseUrl(): string {
+  return env.sslcommerzIsLive ? "https://securepay.sslcommerz.com" : "https://sandbox.sslcommerz.com";
+}
+
+function requireGatewayConfig(): { storeId: string; storePassword: string } {
+  if (!env.sslcommerzStoreId || !env.sslcommerzStorePassword) {
+    throw new ApiError(503, "SSLCommerz credentials are not configured.");
+  }
+  return { storeId: env.sslcommerzStoreId, storePassword: env.sslcommerzStorePassword };
+}
+
+async function gatewayRequest(url: URL, init: RequestInit): Promise<GatewayRecord> {
+  const response = await fetch(url, { ...init, signal: AbortSignal.timeout(15000) });
+  if (!response.ok) throw new ApiError(502, "SSLCommerz could not process the request.");
+  const data: unknown = await response.json();
+  if (!data || typeof data !== "object") throw new ApiError(502, "SSLCommerz returned an invalid response.");
+  return data as GatewayRecord;
+}
+
+export async function initiateAppointmentPayment(patientId: string, appointmentId: string) {
+  if (!/^[a-f\d]{24}$/i.test(appointmentId)) throw new ApiError(400, "Appointment ID is invalid.");
+  const config = requireGatewayConfig();
+  const appointment = await Appointment.findOne({ _id: appointmentId, patient: patientId, status: "Pending" });
+  if (!appointment) throw new ApiError(404, "Pending appointment was not found for this patient.");
+  if (appointment.consultationFee <= 0) throw new ApiError(400, "A payment cannot be started for a zero-fee appointment.");
+  const existing = await Payment.findOne({ appointment: appointment._id });
+  if (existing) throw new ApiError(409, "A payment session already exists for this appointment.");
+  const patient = await User.findById(patientId).select("name email phone");
+  if (!patient) throw new ApiError(404, "Patient account was not found.");
+
+  const tranId = `CS-${randomUUID()}`;
+  const callbackBase = `${env.apiBaseUrl}/api/payments/callback`;
+  const form = new URLSearchParams({
+    store_id: config.storeId,
+    store_passwd: config.storePassword,
+    total_amount: appointment.consultationFee.toFixed(2),
+    currency: "BDT",
+    tran_id: tranId,
+    success_url: `${callbackBase}/success`,
+    fail_url: `${callbackBase}/fail`,
+    cancel_url: `${callbackBase}/cancel`,
+    ipn_url: `${callbackBase}/ipn`,
+    shipping_method: "NO",
+    product_name: "CareSync doctor appointment",
+    product_category: "Healthcare service",
+    product_profile: "service",
+    cus_name: patient.name,
+    cus_email: patient.email,
+    cus_add1: "Bangladesh",
+    cus_city: "Dhaka",
+    cus_country: "Bangladesh",
+    cus_phone: patient.phone || "00000000000",
+    value_a: String(appointment._id),
+  });
+  const gateway = await gatewayRequest(new URL(`${gatewayBaseUrl()}/gwprocess/v4/api.php`), {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: form,
+  });
+  if (gateway.status !== "SUCCESS" || typeof gateway.GatewayPageURL !== "string" || typeof gateway.sessionkey !== "string") {
+    throw new ApiError(502, "SSLCommerz could not create a payment session.");
+  }
+
+  try {
+    const payment = await Payment.create({
+      appointment: appointment._id,
+      patient: patient._id,
+      tranId,
+      sessionKey: gateway.sessionkey,
+      amount: appointment.consultationFee,
+    });
+    return { paymentId: payment._id, tranId, amount: payment.amount, currency: payment.currency, gatewayUrl: gateway.GatewayPageURL };
+  } catch (error) {
+    if (typeof error === "object" && error !== null && "code" in error && error.code === 11000) {
+      throw new ApiError(409, "A payment session already exists for this appointment.");
+    }
+    throw error;
+  }
+}
+
+async function validateGatewayTransaction(payload: GatewayRecord) {
+  const tranId = typeof payload.tran_id === "string" ? payload.tran_id : "";
+  const payment = tranId ? await Payment.findOne({ tranId }) : null;
+  if (!payment) throw new ApiError(404, "Payment transaction was not found.");
+  if (payment.status === "Paid") return payment;
+  if (typeof payload.val_id !== "string" || !payload.val_id) throw new ApiError(400, "SSLCommerz validation ID is required.");
+  const config = requireGatewayConfig();
+  const validationUrl = new URL(`${gatewayBaseUrl()}/validator/api/validationserverAPI.php`);
+  validationUrl.search = new URLSearchParams({ val_id: payload.val_id, store_id: config.storeId, store_passwd: config.storePassword, format: "json" }).toString();
+  const verified = await gatewayRequest(validationUrl, { method: "GET" });
+  if (verified.status !== "VALID" && verified.status !== "VALIDATED") throw new ApiError(400, "SSLCommerz did not validate this payment.");
+  if (verified.tran_id !== payment.tranId || Number(verified.amount).toFixed(2) !== payment.amount.toFixed(2) || verified.currency !== payment.currency) {
+    throw new ApiError(400, "Validated payment details do not match the appointment.");
+  }
+
+  const session = await mongoose.startSession();
+  try {
+    await session.withTransaction(async () => {
+      const paid = await Payment.findOneAndUpdate(
+        { _id: payment._id, status: "Pending" },
+        { $set: { status: "Paid", validationId: payload.val_id as string, bankTransactionId: typeof verified.bank_tran_id === "string" ? verified.bank_tran_id : undefined, paidAt: new Date() } },
+        { new: true, session },
+      );
+      if (!paid) {
+        const alreadyPaid = await Payment.findOne({ _id: payment._id, status: "Paid" }).session(session);
+        if (!alreadyPaid) throw new ApiError(409, "Payment is no longer pending.");
+        return;
+      }
+      const confirmed = await Appointment.findOneAndUpdate(
+        { _id: payment.appointment, patient: payment.patient, status: "Pending" },
+        { $set: { status: "Confirmed" } },
+        { new: true, session },
+      );
+      if (!confirmed) throw new ApiError(409, "Appointment is no longer pending; payment was not applied.");
+    });
+  } finally {
+    await session.endSession();
+  }
+  return Payment.findById(payment._id);
+}
+
+export async function handlePaymentCallback(kind: "success" | "fail" | "cancel" | "ipn", payload: GatewayRecord) {
+  if (kind === "success" || (kind === "ipn" && payload.status === "SUCCESS")) return validateGatewayTransaction(payload);
+  const tranId = typeof payload.tran_id === "string" ? payload.tran_id : "";
+  const payment = await Payment.findOne({ tranId, status: "Pending" });
+  if (!payment) return payment;
+  const nextStatus = kind === "fail" ? "Failed" : "Cancelled";
+  const updated = await Payment.findOneAndUpdate(
+    { _id: payment._id, status: "Pending" },
+    { $set: { status: nextStatus } },
+    { new: true },
+  );
+  if (updated) {
+    const cancelledAppointment = await Appointment.findOneAndUpdate(
+      { _id: payment.appointment, status: "Pending" },
+      { $set: { status: "Cancelled" } },
+      { new: true },
+    );
+    if (cancelledAppointment) {
+      await Slot.updateOne({ _id: cancelledAppointment.slot, isBooked: true }, { $set: { isBooked: false } });
+    }
+  }
+  return updated;
+}
