@@ -22,6 +22,16 @@ import { userRouter } from "./modules/users/user.route.js";
 
 const app = express();
 
+app.get("/", (_request, response) => {
+  response.status(200).json(
+    createApiResponse("Welcome to the CareSync API", {
+      service: "caresync-backend",
+      status: "ok",
+      health: "/api/health",
+    }),
+  );
+});
+
 app.use(requestLogger);
 app.use(
   cors({
