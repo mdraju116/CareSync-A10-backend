@@ -62,14 +62,14 @@ export async function bookAppointment(patientId: string, slotId: string) {
 export async function cancelOwnAppointment(patientId: string, appointmentId: string) {
   if (!/^[a-f\d]{24}$/i.test(appointmentId)) throw new ApiError(400, "Appointment ID is invalid.");
   const appointment = await Appointment.findOneAndUpdate(
-    { _id: appointmentId, patient: patientId, status: "Confirmed" },
+    { _id: appointmentId, patient: patientId, status: { $in: ["Pending", "Confirmed"] } },
     { $set: { status: "Cancelled" } },
     { new: true },
   );
   if (!appointment) {
     const existing = await Appointment.findOne({ _id: appointmentId, patient: patientId });
     if (!existing) throw new ApiError(404, "Appointment was not found for this patient.");
-    throw new ApiError(409, "Appointment is already cancelled.");
+    throw new ApiError(409, "This appointment can no longer be cancelled.");
   }
   await Slot.updateOne({ _id: appointment.slot, isBooked: true }, { $set: { isBooked: false } });
   return appointment;
@@ -87,11 +87,16 @@ export async function updateAppointmentStatus(appointmentId: string, status: "Co
   if (appointment.status === status) return appointment;
 
   if (status === "Cancelled") {
+    if (!["Pending", "Confirmed"].includes(appointment.status)) {
+      throw new ApiError(409, "Only pending or confirmed appointments can be cancelled.");
+    }
     appointment.status = "Cancelled";
     await appointment.save();
     await Slot.updateOne({ _id: appointment.slot, isBooked: true }, { $set: { isBooked: false } });
     return appointment;
   }
+
+  if (appointment.status !== "Cancelled") throw new ApiError(409, "Only cancelled appointments can be reconfirmed.");
 
   const claimedSlot = await Slot.findOneAndUpdate(
     { _id: appointment.slot, isBooked: false },

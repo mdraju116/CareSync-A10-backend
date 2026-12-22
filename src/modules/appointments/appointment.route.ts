@@ -4,11 +4,28 @@ import { authenticate, authorizeRoles } from "../auth/auth.middleware.js";
 import {
   bookAppointmentController,
   cancelAppointmentController,
+  createPrescriptionController,
+  getAppointmentPatientController,
+  getPrescriptionController,
+  listMyAppointmentsController,
+  listOperatorQueueController,
   updateAppointmentStatusController,
+  updateAppointmentAttendanceController,
+  updateAppointmentProgressController,
+  updateConsultationDetailsController,
 } from "./appointment.controller.js";
 
 export const appointmentRouter = Router();
 
 appointmentRouter.post("/", asyncHandler(authenticate), authorizeRoles("User"), asyncHandler(bookAppointmentController));
+appointmentRouter.get("/my/upcoming", asyncHandler(authenticate), authorizeRoles("User"), asyncHandler(listMyAppointmentsController));
+appointmentRouter.get("/my/completed", asyncHandler(authenticate), authorizeRoles("User"), asyncHandler(listMyAppointmentsController));
+appointmentRouter.get("/operator/queue", asyncHandler(authenticate), authorizeRoles("Operator"), asyncHandler(listOperatorQueueController));
 appointmentRouter.patch("/:appointmentId/cancel", asyncHandler(authenticate), authorizeRoles("User"), asyncHandler(cancelAppointmentController));
 appointmentRouter.patch("/:appointmentId/status", asyncHandler(authenticate), authorizeRoles("Operator", "Admin"), asyncHandler(updateAppointmentStatusController));
+appointmentRouter.get("/:appointmentId/patient", asyncHandler(authenticate), authorizeRoles("Operator"), asyncHandler(getAppointmentPatientController));
+appointmentRouter.patch("/:appointmentId/progress", asyncHandler(authenticate), authorizeRoles("Operator"), asyncHandler(updateAppointmentProgressController));
+appointmentRouter.patch("/:appointmentId/attendance", asyncHandler(authenticate), authorizeRoles("Operator"), asyncHandler(updateAppointmentAttendanceController));
+appointmentRouter.patch("/:appointmentId/consultation", asyncHandler(authenticate), authorizeRoles("Operator"), asyncHandler(updateConsultationDetailsController));
+appointmentRouter.post("/:appointmentId/prescription", asyncHandler(authenticate), authorizeRoles("Operator"), asyncHandler(createPrescriptionController));
+appointmentRouter.get("/:appointmentId/prescription", asyncHandler(authenticate), authorizeRoles("User", "Operator", "Admin"), asyncHandler(getPrescriptionController));

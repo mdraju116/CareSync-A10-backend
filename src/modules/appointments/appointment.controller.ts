@@ -2,7 +2,24 @@ import type { Request, Response } from "express";
 import { ApiError } from "../../utils/ApiError.js";
 import { createApiResponse } from "../../utils/ApiResponse.js";
 import { bookAppointment, cancelOwnAppointment, updateAppointmentStatus } from "./appointment.service.js";
-import { createAppointmentSchema, updateAppointmentStatusSchema } from "./appointment.validation.js";
+import {
+  createAppointmentSchema,
+  createPrescriptionSchema,
+  updateAppointmentProgressSchema,
+  updateAppointmentStatusSchema,
+  updateAttendanceSchema,
+  updateConsultationSchema,
+} from "./appointment.validation.js";
+import {
+  createPrescription,
+  getAppointmentPatient,
+  getAppointmentPrescription,
+  listOperatorQueue,
+  listPatientAppointments,
+  updateAppointmentAttendance,
+  updateAppointmentProgress,
+  updateConsultationDetails,
+} from "./appointment-management.service.js";
 
 export async function bookAppointmentController(request: Request, response: Response): Promise<void> {
   if (!request.authUser) throw new ApiError(401, "Authentication is required.");
@@ -25,4 +42,65 @@ export async function updateAppointmentStatusController(request: Request, respon
   const operatorUserId = request.authUser.role === "Operator" ? request.authUser.id : undefined;
   const appointment = await updateAppointmentStatus(String(request.params.appointmentId), parsed.data.status, operatorUserId);
   response.status(200).json(createApiResponse("Appointment status updated.", appointment));
+}
+
+export async function listMyAppointmentsController(request: Request, response: Response): Promise<void> {
+  if (!request.authUser) throw new ApiError(401, "Authentication is required.");
+  const completed = request.path.endsWith("/completed");
+  const appointments = await listPatientAppointments(request.authUser.id, completed);
+  response.status(200).json(createApiResponse(completed ? "Completed appointments loaded." : "Upcoming appointments loaded.", appointments));
+}
+
+export async function listOperatorQueueController(request: Request, response: Response): Promise<void> {
+  if (!request.authUser) throw new ApiError(401, "Authentication is required.");
+  const appointments = await listOperatorQueue(request.authUser.id);
+  response.status(200).json(createApiResponse("Operator appointment queue loaded.", appointments));
+}
+
+export async function getAppointmentPatientController(request: Request, response: Response): Promise<void> {
+  if (!request.authUser) throw new ApiError(401, "Authentication is required.");
+  const patient = await getAppointmentPatient(request.authUser.id, String(request.params.appointmentId));
+  response.status(200).json(createApiResponse("Appointment patient loaded.", patient));
+}
+
+export async function updateAppointmentProgressController(request: Request, response: Response): Promise<void> {
+  if (!request.authUser) throw new ApiError(401, "Authentication is required.");
+  const parsed = updateAppointmentProgressSchema.safeParse(request.body);
+  if (!parsed.success) throw new ApiError(400, "Appointment progress is invalid.", parsed.error.issues);
+  const appointment = await updateAppointmentProgress(request.authUser.id, String(request.params.appointmentId), parsed.data.status);
+  response.status(200).json(createApiResponse("Appointment progress updated.", appointment));
+}
+
+export async function updateAppointmentAttendanceController(request: Request, response: Response): Promise<void> {
+  if (!request.authUser) throw new ApiError(401, "Authentication is required.");
+  const parsed = updateAttendanceSchema.safeParse(request.body);
+  if (!parsed.success) throw new ApiError(400, "Attendance value is invalid.", parsed.error.issues);
+  const appointment = await updateAppointmentAttendance(request.authUser.id, String(request.params.appointmentId), parsed.data.attendance);
+  response.status(200).json(createApiResponse("Appointment attendance updated.", appointment));
+}
+
+export async function updateConsultationDetailsController(request: Request, response: Response): Promise<void> {
+  if (!request.authUser) throw new ApiError(401, "Authentication is required.");
+  const parsed = updateConsultationSchema.safeParse(request.body);
+  if (!parsed.success) throw new ApiError(400, "Consultation details are invalid.", parsed.error.issues);
+  const appointment = await updateConsultationDetails(request.authUser.id, String(request.params.appointmentId), parsed.data);
+  response.status(200).json(createApiResponse("Consultation details updated.", appointment));
+}
+
+export async function createPrescriptionController(request: Request, response: Response): Promise<void> {
+  if (!request.authUser) throw new ApiError(401, "Authentication is required.");
+  const parsed = createPrescriptionSchema.safeParse(request.body);
+  if (!parsed.success) throw new ApiError(400, "Prescription details are invalid.", parsed.error.issues);
+  const prescription = await createPrescription(request.authUser.id, String(request.params.appointmentId), parsed.data);
+  response.status(201).json(createApiResponse("Prescription issued.", prescription));
+}
+
+export async function getPrescriptionController(request: Request, response: Response): Promise<void> {
+  if (!request.authUser) throw new ApiError(401, "Authentication is required.");
+  const prescription = await getAppointmentPrescription(
+    request.authUser.id,
+    request.authUser.role,
+    String(request.params.appointmentId),
+  );
+  response.status(200).json(createApiResponse("Prescription loaded.", prescription));
 }

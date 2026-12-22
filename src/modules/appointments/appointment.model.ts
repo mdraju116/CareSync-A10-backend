@@ -1,6 +1,18 @@
 import { Schema, model, type InferSchemaType } from "mongoose";
 
-export const appointmentStatuses = ["Confirmed", "Cancelled"] as const;
+export const appointmentStatuses = ["Pending", "Confirmed", "In-Progress", "Completed", "Cancelled"] as const;
+export type AppointmentStatus = (typeof appointmentStatuses)[number];
+export const attendanceStatuses = ["NotMarked", "Attended", "NoShow"] as const;
+
+const attachmentSchema = new Schema(
+  {
+    fileName: { type: String, required: true, trim: true, maxlength: 255 },
+    url: { type: String, required: true, trim: true, maxlength: 2048 },
+    contentType: { type: String, required: true, enum: ["application/pdf", "image/jpeg", "image/png"] },
+    sizeBytes: { type: Number, required: true, min: 1, max: 25 * 1024 * 1024 },
+  },
+  { _id: false },
+);
 
 const appointmentSchema = new Schema(
   {
@@ -41,6 +53,21 @@ const appointmentSchema = new Schema(
       enum: appointmentStatuses,
       default: "Confirmed",
       required: true,
+    },
+    attendance: {
+      type: String,
+      enum: attendanceStatuses,
+      default: "NotMarked",
+      required: true,
+    },
+    consultationNotes: {
+      type: String,
+      trim: true,
+      maxlength: 10000,
+    },
+    attachments: {
+      type: [attachmentSchema],
+      default: [],
     },
   },
   { timestamps: true },
