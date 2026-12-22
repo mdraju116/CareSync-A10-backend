@@ -1,0 +1,27 @@
+import type { Request, Response } from "express";
+import { ApiError } from "../../utils/ApiError.js";
+import { createApiResponse } from "../../utils/ApiResponse.js";
+import { getOwnProfile, updateOwnProfile, uploadOwnAvatar } from "./user.service.js";
+import { updateOwnProfileSchema, uploadAvatarSchema } from "./user.validation.js";
+
+export async function getOwnProfileController(request: Request, response: Response): Promise<void> {
+  if (!request.authUser) throw new ApiError(401, "Authentication is required.");
+  const user = await getOwnProfile(request.authUser.id);
+  response.status(200).json(createApiResponse("Profile loaded.", { user }));
+}
+
+export async function updateOwnProfileController(request: Request, response: Response): Promise<void> {
+  if (!request.authUser) throw new ApiError(401, "Authentication is required.");
+  const parsed = updateOwnProfileSchema.safeParse(request.body);
+  if (!parsed.success) throw new ApiError(400, "Profile details are invalid.", parsed.error.issues);
+  const user = await updateOwnProfile(request.authUser.id, parsed.data);
+  response.status(200).json(createApiResponse("Profile updated.", { user }));
+}
+
+export async function uploadOwnAvatarController(request: Request, response: Response): Promise<void> {
+  if (!request.authUser) throw new ApiError(401, "Authentication is required.");
+  const parsed = uploadAvatarSchema.safeParse(request.body);
+  if (!parsed.success) throw new ApiError(400, "Avatar image is invalid.", parsed.error.issues);
+  const result = await uploadOwnAvatar(request.authUser.id, parsed.data.image);
+  response.status(200).json(createApiResponse("Avatar uploaded.", result));
+}

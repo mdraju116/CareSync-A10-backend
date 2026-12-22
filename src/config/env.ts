@@ -49,6 +49,7 @@ const jwtExpiresIn = process.env.JWT_EXPIRES_IN?.trim() || "7d";
 const googleClientId = process.env.GOOGLE_CLIENT_ID?.trim() || undefined;
 const geminiApiKey = process.env.GEMINI_API_KEY?.trim() || undefined;
 const geminiModel = process.env.GEMINI_MODEL?.trim() || "gemini-3.5-flash-lite";
+const imgbbApiKey = process.env.IMGBB_API_KEY?.trim() || undefined;
 const sslcommerzStoreId = process.env.SSLCOMMERZ_STORE_ID?.trim() || undefined;
 const sslcommerzStorePassword = process.env.SSLCOMMERZ_STORE_PASSWORD?.trim() || undefined;
 const sslcommerzIsLive = process.env.SSLCOMMERZ_IS_LIVE === "true";
@@ -76,6 +77,7 @@ export const env = {
   googleClientId,
   geminiApiKey,
   geminiModel,
+  imgbbApiKey,
   sslcommerzStoreId,
   sslcommerzStorePassword,
   sslcommerzIsLive,
