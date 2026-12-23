@@ -28,16 +28,21 @@ if (!["development", "test", "production"].includes(nodeEnv)) {
   throw new Error("NODE_ENV must be development, test, or production.");
 }
 
-const configuredClientUrl = process.env.CLIENT_URL ?? "http://localhost:3000";
-let clientOrigin: string;
-try {
-  const clientUrl = new URL(configuredClientUrl);
-  if (clientUrl.protocol !== "http:" && clientUrl.protocol !== "https:") {
-    throw new Error("unsupported protocol");
+const configuredClientUrls = (process.env.CLIENT_URLS?.trim() || process.env.CLIENT_URL?.trim() || "http://localhost:3000")
+  .split(",")
+  .map((origin) => origin.trim())
+  .filter(Boolean);
+const clientOrigins = new Set<string>();
+for (const configuredClientUrl of configuredClientUrls) {
+  try {
+    const clientUrl = new URL(configuredClientUrl);
+    if (clientUrl.protocol !== "http:" && clientUrl.protocol !== "https:") {
+      throw new Error("unsupported protocol");
+    }
+    clientOrigins.add(clientUrl.origin);
+  } catch {
+    throw new Error("CLIENT_URLS must contain valid HTTP or HTTPS URLs separated by commas.");
   }
-  clientOrigin = clientUrl.origin;
-} catch {
-  throw new Error("CLIENT_URL must be a valid HTTP or HTTPS URL.");
 }
 
 const jwtSecret = process.env.JWT_SECRET?.trim();
@@ -89,5 +94,5 @@ export const env = {
   jwtSecret,
   nodeEnv,
   port,
-  clientOrigin,
+  clientOrigins,
 } as const;

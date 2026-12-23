@@ -37,7 +37,7 @@ app.use(requestLogger);
 app.use(
   cors({
     origin(origin, callback) {
-      if (!origin || origin === env.clientOrigin) {
+      if (!origin || env.clientOrigins.has(origin)) {
         callback(null, true);
         return;
       }

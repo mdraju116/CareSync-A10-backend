@@ -30,7 +30,8 @@ The server connects to MongoDB and seeds the initial admin (when all three `INIT
 | `MONGODB_DB_NAME` | No | Database name; defaults to `caresync_db` |
 | `PORT` | No | HTTP port; defaults to `5000` |
 | `NODE_ENV` | No | `development`, `test`, or `production` |
-| `CLIENT_URL` | No | Allowed credentialed browser origin; defaults to `http://localhost:3000` |
+| `CLIENT_URLS` | No | Comma-separated allowed credentialed browser origins, such as local and deployed frontend URLs; takes precedence over `CLIENT_URL` |
+| `CLIENT_URL` | No | Single-origin compatibility setting; defaults to `http://localhost:3000` |
 | `JWT_SECRET` | Yes | CareSync session signing secret, minimum 32 characters |
 | `JWT_EXPIRES_IN` | No | JWT lifetime; defaults to `7d` |
 | `GOOGLE_CLIENT_ID` | No | Enables backend Google ID token verification |
@@ -44,7 +45,7 @@ The server connects to MongoDB and seeds the initial admin (when all three `INIT
 
 ## API overview
 
-All routes are under `/api`. Authenticated requests use the `caresync_session` HttpOnly cookie. Browser requests must include credentials and come from the configured `CLIENT_URL` origin.
+All routes are under `/api`. Authenticated requests use the `caresync_session` HttpOnly cookie. Browser requests must include credentials and come from an origin listed in `CLIENT_URLS` (or the legacy `CLIENT_URL`).
 
 | Area | Routes | Access |
 | --- | --- | --- |
@@ -52,7 +53,7 @@ All routes are under `/api`. Authenticated requests use the `caresync_session` H
 | Auth | `POST /auth/register`, `POST /auth/login`, `POST /auth/google`, `GET /auth/me`, `POST /auth/logout` | Public/session |
 | Users | `GET /users/me`, `PATCH /users/me`, `POST /users/me/avatar`, paginated `GET /users/admin`, `PATCH /users/:userId/admin` | Signed-in user; admin management routes require Admin |
 | Departments | `GET /departments`, `GET /departments/:departmentId`, department `POST`/`PATCH`/`DELETE` | Reads public; writes Admin |
-| Doctors | `GET /doctors`, `GET /doctors/:doctorId`, `POST /doctors/me`, `PATCH /doctors/me`, admin applications/status/verification routes | Public, Operator, or Admin by route |
+| Doctors | `GET /doctors`, `GET /doctors/:doctorId`, operator `GET /doctors/me`, `POST /doctors/me`, `PATCH /doctors/me`, admin applications/status/verification routes | Public, Operator, or Admin by route |
 | Slots | `GET /slots`, `GET /slots/me`, slot `POST`/`PATCH`/`DELETE` | Reads public; management Operator |
 | Appointments | booking, patient upcoming/completed, operator queue, cancellation, progress, attendance, consultation, patient details, prescriptions | Patient/Operator/Admin by route |
 | Payments | `POST /payments/initiate`, patient `GET /payments/my`, paginated admin `GET /payments/admin`, `GET` or `POST /payments/callback/:kind` | Patient/admin by route; gateway callbacks public and validated server-side |

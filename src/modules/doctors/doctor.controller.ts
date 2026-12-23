@@ -11,6 +11,7 @@ import {
 } from "./doctor.validation.js";
 import {
   createDoctorProfile,
+  getOwnDoctorApproval,
   getPublicDoctor,
   listDoctorApplications,
   searchPublicDoctors,
@@ -31,6 +32,11 @@ export async function listPublicDoctorsController(request: Request, response: Re
 export async function getPublicDoctorController(request: Request, response: Response): Promise<void> {
   const doctor = await getPublicDoctor(String(request.params.doctorId));
   response.status(200).json(createApiResponse("Doctor loaded.", doctor));
+}
+export async function getOwnDoctorApprovalController(request: Request, response: Response): Promise<void> {
+  if (!request.authUser) throw new ApiError(401, "Authentication is required.");
+  const approval = await getOwnDoctorApproval(request.authUser.id);
+  response.status(200).json(createApiResponse("Doctor approval status loaded.", approval));
 }
 
 export async function listDoctorApplicationsController(request: Request, response: Response): Promise<void> {
