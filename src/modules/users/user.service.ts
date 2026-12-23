@@ -79,13 +79,24 @@ export async function uploadOwnAvatar(userId: string, image: string) {
   }
 }
 
-export async function listAdminUsers(page: number, limit: number) {
-  const filter = {};
+export async function listAdminUsers(query: { page: number; limit: number; q?: string; role?: UserRole; status?: "Active" | "Suspended" }) {
+  const filter: Record<string, unknown> = {};
+  if (query.q) {
+    const search = query.q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    filter.$or = [
+      { name: { $regex: search, $options: "i" } },
+      { email: { $regex: search, $options: "i" } },
+      { phone: { $regex: search, $options: "i" } },
+    ];
+  }
+  if (query.role) filter.role = query.role;
+  if (query.status) filter.isActive = query.status === "Active";
+  const skip = (query.page - 1) * query.limit;
   const [users, total] = await Promise.all([
-    User.find(filter).select(publicUserFields).sort({ createdAt: -1 }).skip((page - 1) * limit).limit(limit).lean(),
+    User.find(filter).select(publicUserFields).sort({ createdAt: -1 }).skip(skip).limit(query.limit).lean(),
     User.countDocuments(filter),
   ]);
-  return { users, pagination: { page, limit, total, totalPages: Math.ceil(total / limit) } };
+  return { users, pagination: { page: query.page, limit: query.limit, total, totalPages: Math.ceil(total / query.limit) } };
 }
 
 export async function updateAdminUser(actorId: string, userId: string, input: { role?: UserRole; isActive?: boolean }) {

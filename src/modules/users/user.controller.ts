@@ -29,7 +29,7 @@ export async function uploadOwnAvatarController(request: Request, response: Resp
 export async function getAdminUsersController(request: Request, response: Response): Promise<void> {
   const parsed = adminUsersQuerySchema.safeParse(request.query);
   if (!parsed.success) throw new ApiError(400, "User pagination is invalid.", parsed.error.issues);
-  const result = await listAdminUsers(parsed.data.page, parsed.data.limit);
+  const result = await listAdminUsers(parsed.data);
   response.status(200).json(createApiResponse("User accounts loaded.", result));
 }
 

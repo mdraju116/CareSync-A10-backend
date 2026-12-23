@@ -72,7 +72,7 @@ export async function getAdminAnalytics() {
   const activeStatuses: AppointmentStatus[] = ["Pending", "Confirmed", "In-Progress"];
   const [totalUsers, totalDoctors, activeAppointments, monthlyAppointments, revenue, topSpecialties] = await Promise.all([
     User.countDocuments({ isActive: true }),
-    Doctor.countDocuments({ status: "Approved", isVerified: true }),
+    Doctor.countDocuments({ status: "Approved" }),
     Appointment.countDocuments({ status: { $in: activeStatuses } }),
     Appointment.aggregate(monthlyAppointmentsPipeline({})),
     Payment.aggregate([
@@ -93,7 +93,7 @@ export async function getAdminAnalytics() {
   const revenueSummary = revenue[0] ?? { totalRevenue: 0, paidAppointments: 0 };
   return {
     totalUsers,
-    totalVerifiedDoctors: totalDoctors,
+    totalApprovedDoctors: totalDoctors,
     activeAppointments,
     monthlyAppointments,
     totalRevenue: revenueSummary.totalRevenue,

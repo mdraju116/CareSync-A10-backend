@@ -12,6 +12,9 @@ export const uploadAvatarSchema = z.object({
 export const adminUsersQuerySchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce.number().int().min(1).max(100).default(25),
+  q: z.string().trim().max(100).optional(),
+  role: z.enum(["Admin", "Operator", "User"]).optional(),
+  status: z.enum(["Active", "Suspended"]).optional(),
 });
 
 export const updateAdminUserSchema = z.object({
