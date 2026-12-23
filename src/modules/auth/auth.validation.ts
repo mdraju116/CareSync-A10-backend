@@ -2,6 +2,7 @@ import { z } from "zod";
 
 const doctorRegistrationSchema = z.object({
   specialty: z.string().trim().min(2).max(100),
+  departmentId: z.string().regex(/^[a-f\d]{24}$/i, "Department ID must be a MongoDB ObjectId."),
   qualifications: z.array(z.string().trim().min(1).max(150)).min(1).max(20),
   registrationNumber: z.string().trim().min(1).max(100),
   consultationFee: z.number().finite().min(0),

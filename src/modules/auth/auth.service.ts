@@ -5,6 +5,7 @@ import mongoose from "mongoose";
 import { env } from "../../config/env.js";
 import { ApiError } from "../../utils/ApiError.js";
 import { Doctor } from "../doctors/doctor.model.js";
+import { Department } from "../departments/department.model.js";
 import { User } from "../users/user.model.js";
 import type { RegisterInput } from "./auth.validation.js";
 
@@ -55,7 +56,10 @@ export async function register(input: RegisterInput): Promise<{ user: PublicUser
     await user.save();
     if (input.role === "Operator" && input.doctor) {
       try {
-        await Doctor.create({ ...input.doctor, user: user._id });
+        const department = await Department.findOne({ _id: input.doctor.departmentId, isActive: true }).select("_id");
+        if (!department) throw new ApiError(400, "Choose an active department for your doctor profile.");
+        const { departmentId, ...doctorDetails } = input.doctor;
+        await Doctor.create({ ...doctorDetails, department: department._id, user: user._id });
       } catch (error) {
         await User.deleteOne({ _id: user._id });
         throw error;

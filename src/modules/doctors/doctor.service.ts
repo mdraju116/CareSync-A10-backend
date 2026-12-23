@@ -27,7 +27,7 @@ async function resolveDepartment(departmentId?: string) {
 }
 
 export async function searchPublicDoctors(query: DoctorSearchInput) {
-  const match: Record<string, unknown> = { status: "Approved", isVerified: true };
+  const match: Record<string, unknown> = { status: "Approved" };
   if (query.departmentId) match.department = new Types.ObjectId(query.departmentId);
   if (query.minFee !== undefined || query.maxFee !== undefined) {
     match.consultationFee = {
@@ -98,10 +98,10 @@ export async function searchPublicDoctors(query: DoctorSearchInput) {
 
 export async function getPublicDoctor(doctorId: string) {
   if (!/^[a-f\d]{24}$/i.test(doctorId)) throw new ApiError(400, "Doctor ID is invalid.");
-  const doctor = await Doctor.findOne({ _id: doctorId, status: "Approved", isVerified: true })
+  const doctor = await Doctor.findOne({ _id: doctorId, status: "Approved" })
     .populate({ path: "user", select: "name avatarUrl", match: { isActive: true } })
     .populate("department", "name slug");
-  if (!doctor?.user) throw new ApiError(404, "Verified doctor was not found.");
+  if (!doctor?.user) throw new ApiError(404, "Approved doctor was not found.");
   const ratings = await getDoctorRatingSummaries([doctor._id]);
   return { ...doctor.toObject(), rating: ratings.get(String(doctor._id)) ?? { averageRating: 0, reviewCount: 0 } };
 }
@@ -158,7 +158,7 @@ export async function updateOwnDoctorProfile(userId: string, input: DoctorProfil
 
 export async function updateDoctorStatus(doctorId: string, status: "Approved" | "Rejected" | "Suspended") {
   if (!/^[a-f\d]{24}$/i.test(doctorId)) throw new ApiError(400, "Doctor ID is invalid.");
-  const doctor = await Doctor.findByIdAndUpdate(doctorId, { status }, { new: true, runValidators: true })
+  const doctor = await Doctor.findByIdAndUpdate(doctorId, { status, isVerified: status === "Approved" }, { new: true, runValidators: true })
     .populate("user", "name email phone")
     .populate("department", "name slug");
   if (!doctor) throw new ApiError(404, "Doctor profile was not found.");
