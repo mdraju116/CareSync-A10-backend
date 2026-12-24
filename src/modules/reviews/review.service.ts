@@ -65,7 +65,7 @@ export async function getDoctorRatingSummaries(doctorIds: unknown[]) {
 }
 
 export async function listPublicReviews(page: number, limit: number) {
-  const [documents, total] = await Promise.all([
+  const [documents, total, completedConsultations, ratingSummary] = await Promise.all([
     Review.find(approvedReviewFilter)
       .sort({ createdAt: -1 })
       .skip((page - 1) * limit)
@@ -73,6 +73,25 @@ export async function listPublicReviews(page: number, limit: number) {
       .populate("patient", "name")
       .populate({ path: "doctor", select: "specialty user", populate: { path: "user", select: "name" } }),
     Review.countDocuments(approvedReviewFilter),
+    Appointment.countDocuments({ status: "Completed" }),
+    Review.aggregate([
+      { $match: approvedReviewFilter },
+      {
+        $group: {
+          _id: null,
+          reviewCount: { $sum: 1 },
+          positiveReviewCount: { $sum: { $cond: [{ $gte: ["$rating", 4] }, 1, 0] } },
+        },
+      },
+      {
+        $project: {
+          _id: 0,
+          satisfactionRate: {
+            $round: [{ $multiply: [{ $divide: ["$positiveReviewCount", "$reviewCount"] }, 100] }, 1],
+          },
+        },
+      },
+    ]),
   ]);
 
   const reviews = documents.map((document) => {
@@ -91,10 +110,14 @@ export async function listPublicReviews(page: number, limit: number) {
 
   return {
     reviews,
+    summary: {
+      completedConsultations,
+      satisfactionRate: ratingSummary[0]?.satisfactionRate ?? 0,
+      reviewCount: total,
+    },
     pagination: { page, limit, total, totalPages: Math.ceil(total / limit), hasNextPage: page * limit < total, hasPreviousPage: page > 1 },
   };
 }
-
 export async function listMyReviews(patientId: string) {
   const reviews = await Review.find({ patient: patientId }).select("appointment").lean();
   return reviews.map((review) => ({ appointment: String(review.appointment) }));
