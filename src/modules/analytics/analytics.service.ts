@@ -36,12 +36,34 @@ async function averageRatingForDoctor(doctorId: mongoose.Types.ObjectId) {
   return result ?? { averageRating: 0, reviewCount: 0 };
 }
 
-export async function getOperatorAnalytics(userId: string) {
-  const doctor = await Doctor.findOne({ user: userId }).select("_id specialty");
+async function appointmentCountsByModeForDoctor(doctorId: mongoose.Types.ObjectId) {
+  const rows = await Appointment.aggregate<{ status: string; mode: string; count: number }>([
+    { $match: { doctor: doctorId } },
+    { $lookup: { from: "slots", localField: "slot", foreignField: "_id", as: "slot" } },
+    { $unwind: "$slot" },
+    { $group: { _id: { status: "$status", mode: "$slot.mode" }, count: { $sum: 1 } } },
+    { $project: { _id: 0, status: "$_id.status", mode: "$_id.mode", count: 1 } },
+  ]);
+  const counts = {
+    upcoming: { online: 0, inPerson: 0 },
+    completed: { online: 0, inPerson: 0 },
+  };
+  for (const row of rows) {
+    const bucket = ["Pending", "Confirmed", "In-Progress"].includes(row.status)
+      ? counts.upcoming
+      : row.status === "Completed" ? counts.completed : null;
+    if (!bucket) continue;
+    if (row.mode === "Online") bucket.online = row.count;
+    if (row.mode === "In-Person") bucket.inPerson = row.count;
+  }
+  return counts;
+}
+
+export async function getOperatorAnalytics(userId: string) {  const doctor = await Doctor.findOne({ user: userId }).select("_id specialty");
   if (!doctor) throw new ApiError(404, "Doctor profile was not found for this operator.");
   const doctorId = doctor._id;
   const appointmentMatch = { doctor: doctorId };
-  const [appointments, monthlyAppointments, revenue, rating] = await Promise.all([
+  const [appointments, monthlyAppointments, revenue, rating, appointmentCountsByMode] = await Promise.all([
     Appointment.aggregate([
       { $match: appointmentMatch },
       { $group: { _id: "$status", count: { $sum: 1 } } },
@@ -50,6 +72,7 @@ export async function getOperatorAnalytics(userId: string) {
     Appointment.aggregate(monthlyAppointmentsPipeline(appointmentMatch)),
     paidRevenueForDoctor(doctorId),
     averageRatingForDoctor(doctorId),
+    appointmentCountsByModeForDoctor(doctorId),
   ]);
   const appointmentCounts = appointments.reduce<Record<string, number>>((counts, item) => {
     counts[item.status] = item.count;
@@ -60,6 +83,7 @@ export async function getOperatorAnalytics(userId: string) {
     specialty: doctor.specialty,
     totalAppointments: appointments.reduce((total, item) => total + item.count, 0),
     appointmentCounts,
+    appointmentCountsByMode,
     monthlyAppointments,
     totalRevenue: revenue.totalRevenue,
     paidAppointments: revenue.paidAppointments,

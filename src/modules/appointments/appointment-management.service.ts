@@ -1,6 +1,9 @@
+import mongoose from "mongoose";
 import { ApiError } from "../../utils/ApiError.js";
 import { Doctor } from "../doctors/doctor.model.js";
 import { Prescription } from "../prescriptions/prescription.model.js";
+import { Slot } from "../slots/slot.model.js";
+import { Payment } from "../payments/payment.model.js";
 import { Appointment, type AppointmentStatus } from "./appointment.model.js";
 import type { CreatePrescriptionInput, UpdateConsultationInput } from "./appointment.validation.js";
 
@@ -22,16 +25,77 @@ export async function listPatientAppointments(patientId: string, completed: bool
   const statuses: AppointmentStatus[] = completed ? ["Completed"] : ["Pending", "Confirmed", "In-Progress"];
   return Appointment.find({ patient: patientId, status: { $in: statuses } })
     .sort({ date: 1, startTime: 1 })
-    .populate("doctor", "specialty clinicName location department")
+    .populate({
+      path: "doctor",
+      select: "user specialty clinicName location department",
+      populate: [
+        { path: "user", select: "name" },
+        { path: "department", select: "name" },
+      ],
+    })
     .populate("slot", "date startTime endTime mode");
 }
 
 export async function listOperatorQueue(userId: string) {
   const doctor = await getDoctorForOperator(userId);
-  return Appointment.find({ doctor: doctor._id, status: { $in: ["Pending", "Confirmed", "In-Progress"] } })
+  return Appointment.find({ doctor: doctor._id, status: { $in: ["Pending", "Confirmed", "In-Progress", "Completed"] } })
     .sort({ date: 1, startTime: 1 })
     .populate("patient", "name email phone avatarUrl")
     .populate("slot", "date startTime endTime mode");
+}
+
+export async function rescheduleOperatorAppointment(userId: string, appointmentId: string, slotId: string) {
+  if (!/^[a-f\d]{24}$/i.test(slotId)) throw new ApiError(400, "Slot ID is invalid.");
+  const appointment = await getOwnedAppointment(userId, appointmentId);
+  if (appointment.status !== "Confirmed") {
+    throw new ApiError(409, "Only confirmed appointments can be rescheduled.");
+  }
+  if (appointment.consultationFee > 0 && !(await Payment.exists({ appointment: appointment._id, status: "Paid" }))) {
+    throw new ApiError(409, "Only payment-verified appointments can be rescheduled.");
+  }
+  if (appointment.slot.toString() === slotId) return appointment;
+
+  const session = await mongoose.startSession();
+  try {
+    await session.withTransaction(async () => {
+      const targetSlot = await Slot.findOne({ _id: slotId, doctor: appointment.doctor, isBooked: false }).session(session);
+      if (!targetSlot) throw new ApiError(409, "Choose an available slot from your schedule.");
+
+      const overlap = await Appointment.findOne({
+        _id: { $ne: appointment._id },
+        doctor: appointment.doctor,
+        date: targetSlot.date,
+        status: { $in: ["Pending", "Confirmed", "In-Progress"] },
+        startTime: { $lt: targetSlot.endTime },
+        endTime: { $gt: targetSlot.startTime },
+      }).session(session);
+      if (overlap) throw new ApiError(409, "This slot overlaps another appointment.");
+
+      const claimedSlot = await Slot.findOneAndUpdate(
+        { _id: targetSlot._id, doctor: appointment.doctor, isBooked: false },
+        { $set: { isBooked: true } },
+        { new: true, session },
+      );
+      if (!claimedSlot) throw new ApiError(409, "This slot is no longer available.");
+
+      const updated = await Appointment.findOneAndUpdate(
+        { _id: appointment._id, doctor: appointment.doctor, status: "Confirmed", slot: appointment.slot },
+        { $set: { slot: claimedSlot._id, date: claimedSlot.date, startTime: claimedSlot.startTime, endTime: claimedSlot.endTime } },
+        { new: true, runValidators: true, session },
+      );
+      if (!updated) throw new ApiError(409, "Appointment changed; reload and try again.");
+
+      await Slot.updateOne({ _id: appointment.slot, isBooked: true }, { $set: { isBooked: false } }, { session });
+    });
+  } catch (error) {
+    if (typeof error === "object" && error !== null && "code" in error && error.code === 11000) {
+      throw new ApiError(409, "This slot is already booked.");
+    }
+    throw error;
+  } finally {
+    await session.endSession();
+  }
+  return Appointment.findById(appointment._id).populate("slot", "date startTime endTime mode");
 }
 
 export async function getAppointmentPatient(userId: string, appointmentId: string) {
@@ -43,7 +107,7 @@ export async function getAppointmentPatient(userId: string, appointmentId: strin
 export async function updateAppointmentProgress(userId: string, appointmentId: string, nextStatus: "In-Progress" | "Completed") {
   const appointment = await getOwnedAppointment(userId, appointmentId);
   const allowed = nextStatus === "In-Progress"
-    ? ["Pending", "Confirmed"]
+    ? ["Confirmed"]
     : ["In-Progress"];
   if (!allowed.includes(appointment.status)) {
     if (appointment.status === nextStatus) return appointment;
@@ -61,8 +125,8 @@ export async function updateAppointmentProgress(userId: string, appointmentId: s
 
 export async function updateAppointmentAttendance(userId: string, appointmentId: string, attendance: "Attended" | "NoShow") {
   const appointment = await getOwnedAppointment(userId, appointmentId);
-  if (["Cancelled", "Completed"].includes(appointment.status)) {
-    throw new ApiError(409, "Attendance cannot be changed for this appointment.");
+  if (!["Confirmed", "In-Progress"].includes(appointment.status)) {
+    throw new ApiError(409, "Attendance can only be updated after payment confirms the appointment.");
   }
   appointment.attendance = attendance;
   await appointment.save();

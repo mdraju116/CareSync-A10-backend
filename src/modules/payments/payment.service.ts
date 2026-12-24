@@ -3,6 +3,7 @@ import mongoose from "mongoose";
 import { env } from "../../config/env.js";
 import { ApiError } from "../../utils/ApiError.js";
 import { Appointment } from "../appointments/appointment.model.js";
+import { Doctor } from "../doctors/doctor.model.js";
 import { Slot } from "../slots/slot.model.js";
 import { User } from "../users/user.model.js";
 import { Payment } from "./payment.model.js";
@@ -51,11 +52,39 @@ export async function listPatientPayments(patientId: string) {
   return Payment.find({ patient: patientId })
     .select("appointment tranId bankTransactionId amount currency status paidAt createdAt updatedAt")
     .sort({ createdAt: -1 })
+    .populate({
+      path: "appointment",
+      select: "doctor",
+      populate: {
+        path: "doctor",
+        select: "user registrationNumber",
+        populate: { path: "user", select: "name" },
+      },
+    })
     .lean();
 }
 
-export async function initiateAppointmentPayment(patientId: string, appointmentId: string) {
+export async function listOperatorPayments(userId: string, page: number, limit: number) {
+  const doctor = await Doctor.findOne({ user: userId }).select("_id");
+  if (!doctor) throw new ApiError(404, "Doctor profile was not found for this operator.");
+  const appointmentIds = await Appointment.find({ doctor: doctor._id }).distinct("_id");
+  const [transactions, total] = await Promise.all([
+    Payment.find({ appointment: { $in: appointmentIds } })
+      .select("appointment patient tranId bankTransactionId amount currency status paidAt createdAt")
+      .sort({ createdAt: -1 })
+      .skip((page - 1) * limit)
+      .limit(limit)
+      .populate({ path: "patient", select: "name email" })
+      .populate({ path: "appointment", select: "date startTime endTime status" })
+      .lean(),
+    Payment.countDocuments({ appointment: { $in: appointmentIds } }),
+  ]);
+  return { transactions, pagination: { page, limit, total, totalPages: Math.ceil(total / limit) } };
+}
+
+export async function initiateAppointmentPayment(patientId: string, appointmentId: string, clientOrigin: string) {
   if (!/^[a-f\d]{24}$/i.test(appointmentId)) throw new ApiError(400, "Appointment ID is invalid.");
+  if (!env.clientOrigins.has(clientOrigin)) throw new ApiError(400, "Frontend return origin is not allowed.");
   const config = requireGatewayConfig();
   const appointment = await Appointment.findOne({ _id: appointmentId, patient: patientId, status: "Pending" });
   if (!appointment) throw new ApiError(404, "Pending appointment was not found for this patient.");
@@ -104,6 +133,7 @@ export async function initiateAppointmentPayment(patientId: string, appointmentI
       patient: patient._id,
       tranId,
       sessionKey: gateway.sessionkey,
+      clientOrigin,
       amount: appointment.consultationFee,
     });
     return { paymentId: payment._id, tranId, amount: payment.amount, currency: payment.currency, gatewayUrl: gateway.GatewayPageURL };
@@ -115,15 +145,34 @@ export async function initiateAppointmentPayment(patientId: string, appointmentI
   }
 }
 
+async function resolveValidationIdByTransactionId(tranId: string, config: { storeId: string; storePassword: string }): Promise<string> {
+  const lookupUrl = new URL(`${gatewayBaseUrl()}/validator/api/merchantTransIDvalidationAPI.php`);
+  lookupUrl.search = new URLSearchParams({ tran_id: tranId, store_id: config.storeId, store_passwd: config.storePassword, format: "json" }).toString();
+  const lookup = await gatewayRequest(lookupUrl, { method: "GET" });
+  const transactions = Array.isArray(lookup.element) ? lookup.element as GatewayRecord[] : [];
+  const validated = transactions.find((transaction) =>
+    transaction.tran_id === tranId &&
+    (transaction.status === "VALID" || transaction.status === "VALIDATED") &&
+    typeof transaction.val_id === "string" &&
+    transaction.val_id.length > 0,
+  );
+  if (!validated || typeof validated.val_id !== "string") {
+    throw new ApiError(400, "SSLCommerz has not reported a validated transaction.");
+  }
+  return validated.val_id;
+}
+
 async function validateGatewayTransaction(payload: GatewayRecord) {
   const tranId = typeof payload.tran_id === "string" ? payload.tran_id : "";
   const payment = tranId ? await Payment.findOne({ tranId }) : null;
   if (!payment) throw new ApiError(404, "Payment transaction was not found.");
   if (payment.status === "Paid") return payment;
-  if (typeof payload.val_id !== "string" || !payload.val_id) throw new ApiError(400, "SSLCommerz validation ID is required.");
   const config = requireGatewayConfig();
+  const valId = typeof payload.val_id === "string" && payload.val_id
+    ? payload.val_id
+    : await resolveValidationIdByTransactionId(payment.tranId, config);
   const validationUrl = new URL(`${gatewayBaseUrl()}/validator/api/validationserverAPI.php`);
-  validationUrl.search = new URLSearchParams({ val_id: payload.val_id, store_id: config.storeId, store_passwd: config.storePassword, format: "json" }).toString();
+  validationUrl.search = new URLSearchParams({ val_id: valId, store_id: config.storeId, store_passwd: config.storePassword, format: "json" }).toString();
   const verified = await gatewayRequest(validationUrl, { method: "GET" });
   if (verified.status !== "VALID" && verified.status !== "VALIDATED") throw new ApiError(400, "SSLCommerz did not validate this payment.");
   if (verified.tran_id !== payment.tranId || Number(verified.amount).toFixed(2) !== payment.amount.toFixed(2) || verified.currency !== payment.currency) {
@@ -135,7 +184,7 @@ async function validateGatewayTransaction(payload: GatewayRecord) {
     await session.withTransaction(async () => {
       const paid = await Payment.findOneAndUpdate(
         { _id: payment._id, status: "Pending" },
-        { $set: { status: "Paid", validationId: payload.val_id as string, bankTransactionId: typeof verified.bank_tran_id === "string" ? verified.bank_tran_id : undefined, paidAt: new Date() } },
+        { $set: { status: "Paid", validationId: valId, bankTransactionId: typeof verified.bank_tran_id === "string" ? verified.bank_tran_id : undefined, paidAt: new Date() } },
         { new: true, session },
       );
       if (!paid) {
@@ -179,4 +228,3 @@ export async function handlePaymentCallback(kind: "success" | "fail" | "cancel" 
   }
   return updated;
 }
-

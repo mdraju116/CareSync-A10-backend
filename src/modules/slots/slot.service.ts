@@ -1,6 +1,7 @@
 import { Types } from "mongoose";
 import { ApiError } from "../../utils/ApiError.js";
 import { Doctor } from "../doctors/doctor.model.js";
+import { Appointment } from "../appointments/appointment.model.js";
 import { Slot } from "./slot.model.js";
 import type { CreateSlotInput, SlotListQuery, UpdateSlotInput } from "./slot.validation.js";
 
@@ -46,7 +47,18 @@ export async function listPublicSlots(query: SlotListQuery) {
 
 export async function listOwnSlots(userId: string) {
   const doctor = await getDoctorForOperator(userId);
-  return Slot.find({ doctor: doctor._id }).sort({ date: 1, startTime: 1 }).populate("doctor", "specialty clinicName");
+  const slots = await Slot.find({ doctor: doctor._id }).sort({ date: 1, startTime: 1 }).populate("doctor", "specialty clinicName");
+  if (!slots.length) return slots;
+  const appointments = await Appointment.find({
+    doctor: doctor._id,
+    slot: { $in: slots.map((slot) => slot._id) },
+    status: { $in: ["Pending", "Confirmed", "In-Progress", "Completed"] },
+  }).select("slot status");
+  const appointmentStatusBySlot = new Map(appointments.map((appointment) => [appointment.slot.toString(), appointment.status]));
+  return slots.map((slot) => ({
+    ...slot.toObject(),
+    ...(appointmentStatusBySlot.has(slot._id.toString()) ? { appointmentStatus: appointmentStatusBySlot.get(slot._id.toString()) } : {}),
+  }));
 }
 
 export async function createOwnSlot(userId: string, input: CreateSlotInput) {

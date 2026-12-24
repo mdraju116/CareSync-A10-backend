@@ -4,6 +4,7 @@ import { Doctor } from "../doctors/doctor.model.js";
 import { Slot } from "../slots/slot.model.js";
 import { User } from "../users/user.model.js";
 import { Appointment } from "./appointment.model.js";
+import { Payment } from "../payments/payment.model.js";
 
 function isDuplicateKeyError(error: unknown): boolean {
   return typeof error === "object" && error !== null && "code" in error && error.code === 11000;
@@ -97,6 +98,9 @@ export async function updateAppointmentStatus(appointmentId: string, status: "Co
   }
 
   if (appointment.status !== "Cancelled") throw new ApiError(409, "Only cancelled appointments can be reconfirmed.");
+  if (appointment.consultationFee > 0 && !(await Payment.exists({ appointment: appointment._id, status: "Paid" }))) {
+    throw new ApiError(409, "Only payment-verified appointments can be confirmed.");
+  }
 
   const claimedSlot = await Slot.findOneAndUpdate(
     { _id: appointment.slot, isBooked: false },

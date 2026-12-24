@@ -34,19 +34,25 @@ app.get("/", (_request, response) => {
 });
 
 app.use(requestLogger);
-app.use(
-  cors({
-    origin(origin, callback) {
-      if (!origin || env.clientOrigins.has(origin)) {
-        callback(null, true);
-        return;
-      }
+const corsMiddleware = cors({
+  origin(origin, callback) {
+    if (!origin || env.clientOrigins.has(origin)) {
+      callback(null, true);
+      return;
+    }
 
-      callback(new ApiError(403, "Origin is not allowed by CORS."));
-    },
-    credentials: true,
-  }),
-);
+    callback(new ApiError(403, "Origin is not allowed by CORS."));
+  },
+  credentials: true,
+});
+
+app.use((request, response, next) => {
+  if (/^\/api\/payments\/callback\/(?:success|fail|cancel|ipn)$/.test(request.path)) {
+    next();
+    return;
+  }
+  corsMiddleware(request, response, next);
+});
 app.use(express.json({ limit: "6mb" }));
 app.use(express.urlencoded({ extended: false }));
 app.use(cookieParser());

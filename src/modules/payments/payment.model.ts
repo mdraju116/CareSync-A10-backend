@@ -8,6 +8,7 @@ const paymentSchema = new Schema(
     patient: { type: Schema.Types.ObjectId, ref: "User", required: true },
     tranId: { type: String, required: true, unique: true, maxlength: 100 },
     sessionKey: { type: String, required: true, maxlength: 200 },
+    clientOrigin: { type: String, maxlength: 500 },
     amount: { type: Number, required: true, min: 0.01 },
     currency: { type: String, enum: ["BDT"], default: "BDT", required: true },
     status: { type: String, enum: paymentStatuses, default: "Pending", required: true },
