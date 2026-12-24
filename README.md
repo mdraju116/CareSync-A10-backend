@@ -58,9 +58,9 @@ All routes are under `/api`. Authenticated requests use the `caresync_session` H
 | Appointments | booking, patient upcoming/completed, operator queue, cancellation, progress, attendance, consultation, patient details, prescriptions | Patient/Operator/Admin by route |
 | Payments | `POST /payments/initiate`, patient `GET /payments/my`, paginated admin `GET /payments/admin`, `GET` or `POST /payments/callback/:kind` | Patient/admin by route; gateway callbacks public and validated server-side |
 | Analytics | `GET /analytics/operator`, `GET /analytics/admin` | Operator, Admin |
-| Reviews | `POST /reviews`, `GET /reviews`, `GET /reviews/my`, `GET /reviews/doctor/:doctorId` | Patient submission/history; public listings |
+| Reviews | `POST /reviews`, `GET /reviews`, `GET /reviews/my`, `GET /reviews/doctor/:doctorId`, admin `GET /reviews/admin/requests`, `PATCH /reviews/admin/:reviewId/status` | Patient submission/history; public lists approved reviews; moderation requires Admin |
 | AI | `POST /ai/chat` | Public, rate limited |
-| Contact | `POST /contact` | Public, rate limited |
+| Contact | `POST /contact`, paginated `GET /contact/admin`, `PATCH /contact/admin/:ticketId/close` | Submission public and rate limited; inbox actions require Admin |
 
 The public `GET /api/departments` response includes `doctorCount`, counting approved doctors whose accounts are active.
 

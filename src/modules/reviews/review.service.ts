@@ -2,6 +2,9 @@ import { ApiError } from "../../utils/ApiError.js";
 import { Appointment } from "../appointments/appointment.model.js";
 import { Doctor } from "../doctors/doctor.model.js";
 import { Review } from "./review.model.js";
+import type { ReviewStatus } from "./review.model.js";
+
+const approvedReviewFilter = { status: { $in: ["Approved", null] } } as const;
 
 function isDuplicateKeyError(error: unknown): boolean {
   return typeof error === "object" && error !== null && "code" in error && error.code === 11000;
@@ -15,6 +18,7 @@ export async function createReview(patientId: string, input: { appointmentId: st
       appointment: appointment._id,
       patient: patientId,
       doctor: appointment.doctor,
+      status: "Pending",
       rating: input.rating,
       ...(input.comment ? { comment: input.comment } : {}),
     });
@@ -29,12 +33,12 @@ export async function listDoctorReviews(doctorId: string) {
   const doctor = await Doctor.exists({ _id: doctorId, status: "Approved", isVerified: true });
   if (!doctor) throw new ApiError(404, "Verified doctor was not found.");
   const [reviewDocuments, summary] = await Promise.all([
-    Review.find({ doctor: doctorId })
+    Review.find({ doctor: doctorId, ...approvedReviewFilter })
       .sort({ createdAt: -1 })
       .limit(100)
       .populate("patient", "name avatarUrl"),
     Review.aggregate([
-      { $match: { doctor: doctor._id } },
+      { $match: { doctor: doctor._id, ...approvedReviewFilter } },
       { $group: { _id: "$doctor", averageRating: { $avg: "$rating" }, reviewCount: { $sum: 1 } } },
       { $project: { _id: 0, averageRating: { $round: ["$averageRating", 2] }, reviewCount: 1 } },
     ]),
@@ -53,7 +57,7 @@ export async function listDoctorReviews(doctorId: string) {
 export async function getDoctorRatingSummaries(doctorIds: unknown[]) {
   if (doctorIds.length === 0) return new Map<string, { averageRating: number; reviewCount: number }>();
   const summaries = await Review.aggregate([
-    { $match: { doctor: { $in: doctorIds } } },
+    { $match: { doctor: { $in: doctorIds }, ...approvedReviewFilter } },
     { $group: { _id: "$doctor", averageRating: { $avg: "$rating" }, reviewCount: { $sum: 1 } } },
     { $project: { averageRating: { $round: ["$averageRating", 2] }, reviewCount: 1 } },
   ]);
@@ -62,13 +66,13 @@ export async function getDoctorRatingSummaries(doctorIds: unknown[]) {
 
 export async function listPublicReviews(page: number, limit: number) {
   const [documents, total] = await Promise.all([
-    Review.find({})
+    Review.find(approvedReviewFilter)
       .sort({ createdAt: -1 })
       .skip((page - 1) * limit)
       .limit(limit)
       .populate("patient", "name")
       .populate({ path: "doctor", select: "specialty user", populate: { path: "user", select: "name" } }),
-    Review.countDocuments({}),
+    Review.countDocuments(approvedReviewFilter),
   ]);
 
   const reviews = documents.map((document) => {
@@ -94,4 +98,41 @@ export async function listPublicReviews(page: number, limit: number) {
 export async function listMyReviews(patientId: string) {
   const reviews = await Review.find({ patient: patientId }).select("appointment").lean();
   return reviews.map((review) => ({ appointment: String(review.appointment) }));
+}
+export async function listPendingReviewRequests(page: number, limit: number) {
+  const [documents, total] = await Promise.all([
+    Review.find({ status: "Pending" })
+      .sort({ createdAt: -1 })
+      .skip((page - 1) * limit)
+      .limit(limit)
+      .populate("patient", "name email")
+      .populate({ path: "doctor", select: "specialty user", populate: { path: "user", select: "name" } })
+      .populate("appointment", "date startTime endTime"),
+    Review.countDocuments({ status: "Pending" }),
+  ]);
+
+  const reviews = documents.map((document) => {
+    const data = document.toObject();
+    const patient = data.patient as unknown as { name?: string; email?: string } | null;
+    const doctor = data.doctor as unknown as { specialty?: string; user?: { name?: string } | null } | null;
+    const appointment = data.appointment as unknown as { date?: string; startTime?: string; endTime?: string } | null;
+    return {
+      _id: String(data._id),
+      rating: data.rating,
+      ...(data.comment ? { comment: data.comment } : {}),
+      createdAt: data.createdAt,
+      patient: patient ? { name: patient.name ?? "Patient", email: patient.email ?? "" } : null,
+      doctor: doctor ? { name: doctor.user?.name ?? "CareSync specialist", specialty: doctor.specialty ?? "Specialist" } : null,
+      appointment: appointment ? { date: appointment.date, startTime: appointment.startTime, endTime: appointment.endTime } : null,
+    };
+  });
+
+  return { reviews, pagination: { page, limit, total, totalPages: Math.ceil(total / limit) } };
+}
+
+export async function updateReviewStatus(reviewId: string, status: ReviewStatus) {
+  if (!/^[a-f\d]{24}$/i.test(reviewId)) throw new ApiError(400, "Review ID is invalid.");
+  const review = await Review.findByIdAndUpdate(reviewId, { status }, { new: true, runValidators: true });
+  if (!review) throw new ApiError(404, "Review was not found.");
+  return review;
 }
