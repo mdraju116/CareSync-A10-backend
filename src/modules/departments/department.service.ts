@@ -1,4 +1,5 @@
 import { ApiError } from "../../utils/ApiError.js";
+import { Doctor } from "../doctors/doctor.model.js";
 import { Department } from "./department.model.js";
 
 function createSlug(name: string): string {
@@ -10,7 +11,22 @@ function isDuplicateKeyError(error: unknown): boolean {
 }
 
 export async function listDepartments() {
-  return Department.find({ isActive: true }).sort({ name: 1 });
+  const departments = await Department.find({ isActive: true }).sort({ name: 1 });
+  if (departments.length === 0) return [];
+
+  const counts = await Doctor.aggregate([
+    { $match: { department: { $in: departments.map((department) => department._id) }, status: "Approved" } },
+    { $lookup: { from: "users", localField: "user", foreignField: "_id", as: "profile" } },
+    { $unwind: "$profile" },
+    { $match: { "profile.isActive": true } },
+    { $group: { _id: "$department", count: { $sum: 1 } } },
+  ]);
+  const countByDepartment = new Map(counts.map((item) => [String(item._id), item.count as number]));
+
+  return departments.map((department) => ({
+    ...department.toObject(),
+    doctorCount: countByDepartment.get(String(department._id)) ?? 0,
+  }));
 }
 
 export async function getDepartment(departmentId: string) {

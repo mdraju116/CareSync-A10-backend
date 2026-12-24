@@ -44,7 +44,7 @@ export async function listDoctorReviews(doctorId: string) {
     const patient = data.patient as unknown as { name?: string } | null;
     return {
       ...data,
-      patient: patient?.name ? { displayName: patient.name.trim().split(/\s+/)[0] } : null,
+      patient: patient?.name ? { displayName: patient.name.trim() } : null,
     };
   });
   return { reviews, summary: summary[0] ?? { averageRating: 0, reviewCount: 0 } };
@@ -80,7 +80,7 @@ export async function listPublicReviews(page: number, limit: number) {
       rating: data.rating,
       ...(data.comment ? { comment: data.comment } : {}),
       createdAt: data.createdAt,
-      patient: patient?.name ? { displayName: patient.name.trim().split(/\s+/)[0] } : null,
+      patient: patient?.name ? { displayName: patient.name.trim() } : null,
       doctor: doctor ? { displayName: doctor.user?.name ?? "CareSync specialist", specialty: doctor.specialty ?? "Specialist" } : null,
     };
   });
