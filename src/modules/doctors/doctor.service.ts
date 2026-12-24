@@ -100,7 +100,7 @@ export async function getPublicDoctor(doctorId: string) {
   if (!/^[a-f\d]{24}$/i.test(doctorId)) throw new ApiError(400, "Doctor ID is invalid.");
   const doctor = await Doctor.findOne({ _id: doctorId, status: "Approved" })
     .populate({ path: "user", select: "name avatarUrl", match: { isActive: true } })
-    .populate("department", "name slug");
+    .populate("department", "name slug description");
   if (!doctor?.user) throw new ApiError(404, "Approved doctor was not found.");
   const ratings = await getDoctorRatingSummaries([doctor._id]);
   return { ...doctor.toObject(), rating: ratings.get(String(doctor._id)) ?? { averageRating: 0, reviewCount: 0 } };

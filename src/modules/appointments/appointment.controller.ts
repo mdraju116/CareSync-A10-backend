@@ -1,7 +1,7 @@
 import type { Request, Response } from "express";
 import { ApiError } from "../../utils/ApiError.js";
 import { createApiResponse } from "../../utils/ApiResponse.js";
-import { bookAppointment, updateAppointmentStatus } from "./appointment.service.js";
+import { bookAppointment, cancelOwnAppointment, updateAppointmentStatus } from "./appointment.service.js";
 import {
   createAppointmentSchema,
   rescheduleAppointmentSchema,
@@ -32,6 +32,12 @@ export async function bookAppointmentController(request: Request, response: Resp
 }
 
 
+export async function cancelOwnAppointmentController(request: Request, response: Response): Promise<void> {
+  if (!request.authUser) throw new ApiError(401, "Authentication is required.");
+  const appointment = await cancelOwnAppointment(request.authUser.id, String(request.params.appointmentId));
+  response.status(200).json(createApiResponse("Appointment cancelled.", appointment));
+}
+
 export async function updateAppointmentStatusController(request: Request, response: Response): Promise<void> {
   if (!request.authUser) throw new ApiError(401, "Authentication is required.");
   const parsed = updateAppointmentStatusSchema.safeParse(request.body);
@@ -44,8 +50,10 @@ export async function updateAppointmentStatusController(request: Request, respon
 export async function listMyAppointmentsController(request: Request, response: Response): Promise<void> {
   if (!request.authUser) throw new ApiError(401, "Authentication is required.");
   const completed = request.path.endsWith("/completed");
-  const appointments = await listPatientAppointments(request.authUser.id, completed);
-  response.status(200).json(createApiResponse(completed ? "Completed appointments loaded." : "Upcoming appointments loaded.", appointments));
+  const cancelled = request.path.endsWith("/cancelled");
+  const appointments = await listPatientAppointments(request.authUser.id, completed, cancelled);
+  const message = completed ? "Completed appointments loaded." : cancelled ? "Cancelled appointments loaded." : "Upcoming appointments loaded.";
+  response.status(200).json(createApiResponse(message, appointments));
 }
 
 export async function listOperatorQueueController(request: Request, response: Response): Promise<void> {

@@ -3,6 +3,7 @@ import { asyncHandler } from "../../utils/asyncHandler.js";
 import { authenticate, authorizeRoles } from "../auth/auth.middleware.js";
 import {
   bookAppointmentController,
+  cancelOwnAppointmentController,
 
   createPrescriptionController,
   getAppointmentPatientController,
@@ -21,6 +22,8 @@ export const appointmentRouter = Router();
 appointmentRouter.post("/", asyncHandler(authenticate), authorizeRoles("User"), asyncHandler(bookAppointmentController));
 appointmentRouter.get("/my/upcoming", asyncHandler(authenticate), authorizeRoles("User"), asyncHandler(listMyAppointmentsController));
 appointmentRouter.get("/my/completed", asyncHandler(authenticate), authorizeRoles("User"), asyncHandler(listMyAppointmentsController));
+appointmentRouter.get("/my/cancelled", asyncHandler(authenticate), authorizeRoles("User"), asyncHandler(listMyAppointmentsController));
+appointmentRouter.patch("/:appointmentId/cancel", asyncHandler(authenticate), authorizeRoles("User"), asyncHandler(cancelOwnAppointmentController));
 appointmentRouter.get("/operator/queue", asyncHandler(authenticate), authorizeRoles("Operator"), asyncHandler(listOperatorQueueController));
 appointmentRouter.patch("/:appointmentId/reschedule", asyncHandler(authenticate), authorizeRoles("Operator"), asyncHandler(rescheduleAppointmentController));
 

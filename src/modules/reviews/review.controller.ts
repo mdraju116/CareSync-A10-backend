@@ -2,7 +2,7 @@ import type { Request, Response } from "express";
 import { ApiError } from "../../utils/ApiError.js";
 import { createApiResponse } from "../../utils/ApiResponse.js";
 import { createReviewSchema } from "./review.validation.js";
-import { createReview, listDoctorReviews } from "./review.service.js";
+import { createReview, listDoctorReviews, listMyReviews, listPublicReviews } from "./review.service.js";
 
 export async function createReviewController(request: Request, response: Response): Promise<void> {
   if (!request.authUser) throw new ApiError(401, "Authentication is required.");
@@ -15,4 +15,20 @@ export async function createReviewController(request: Request, response: Respons
 export async function listDoctorReviewsController(request: Request, response: Response): Promise<void> {
   const result = await listDoctorReviews(String(request.params.doctorId));
   response.status(200).json(createApiResponse("Doctor reviews loaded.", result));
+}
+
+export async function listPublicReviewsController(request: Request, response: Response): Promise<void> {
+  const page = Number(request.query.page ?? 1);
+  const limit = Number(request.query.limit ?? 12);
+  if (!Number.isSafeInteger(page) || page < 1 || !Number.isSafeInteger(limit) || limit < 1 || limit > 50) {
+    throw new ApiError(400, "Review page and limit are invalid.");
+  }
+  const result = await listPublicReviews(page, limit);
+  response.status(200).json(createApiResponse("Patient reviews loaded.", result));
+}
+
+export async function listMyReviewsController(request: Request, response: Response): Promise<void> {
+  if (!request.authUser) throw new ApiError(401, "Authentication is required.");
+  const reviews = await listMyReviews(request.authUser.id);
+  response.status(200).json(createApiResponse("Your reviews loaded.", reviews));
 }

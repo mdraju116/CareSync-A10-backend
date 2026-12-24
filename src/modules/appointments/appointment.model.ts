@@ -43,6 +43,9 @@ const appointmentSchema = new Schema(
       type: String,
       required: true,
     },
+    rescheduledAt: {
+      type: Date,
+    },
     consultationFee: {
       type: Number,
       required: true,

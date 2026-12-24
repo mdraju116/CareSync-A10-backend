@@ -21,8 +21,8 @@ async function getOwnedAppointment(userId: string, appointmentId: string) {
   return appointment;
 }
 
-export async function listPatientAppointments(patientId: string, completed: boolean) {
-  const statuses: AppointmentStatus[] = completed ? ["Completed"] : ["Pending", "Confirmed", "In-Progress"];
+export async function listPatientAppointments(patientId: string, completed: boolean, cancelled = false) {
+  const statuses: AppointmentStatus[] = completed ? ["Completed"] : cancelled ? ["Cancelled"] : ["Pending", "Confirmed", "In-Progress"];
   return Appointment.find({ patient: patientId, status: { $in: statuses } })
     .sort({ date: 1, startTime: 1 })
     .populate({
@@ -54,12 +54,14 @@ export async function rescheduleOperatorAppointment(userId: string, appointmentI
     throw new ApiError(409, "Only payment-verified appointments can be rescheduled.");
   }
   if (appointment.slot.toString() === slotId) return appointment;
+  const currentSlot = await Slot.findById(appointment.slot).select("mode");
+  if (!currentSlot) throw new ApiError(409, "The current appointment slot could not be found.");
 
   const session = await mongoose.startSession();
   try {
     await session.withTransaction(async () => {
-      const targetSlot = await Slot.findOne({ _id: slotId, doctor: appointment.doctor, isBooked: false }).session(session);
-      if (!targetSlot) throw new ApiError(409, "Choose an available slot from your schedule.");
+      const targetSlot = await Slot.findOne({ _id: slotId, doctor: appointment.doctor, mode: currentSlot.mode, isBooked: false }).session(session);
+      if (!targetSlot) throw new ApiError(409, `Choose an available ${currentSlot.mode} slot from your schedule.`);
 
       const overlap = await Appointment.findOne({
         _id: { $ne: appointment._id },
@@ -72,7 +74,7 @@ export async function rescheduleOperatorAppointment(userId: string, appointmentI
       if (overlap) throw new ApiError(409, "This slot overlaps another appointment.");
 
       const claimedSlot = await Slot.findOneAndUpdate(
-        { _id: targetSlot._id, doctor: appointment.doctor, isBooked: false },
+        { _id: targetSlot._id, doctor: appointment.doctor, mode: currentSlot.mode, isBooked: false },
         { $set: { isBooked: true } },
         { new: true, session },
       );
@@ -80,7 +82,7 @@ export async function rescheduleOperatorAppointment(userId: string, appointmentI
 
       const updated = await Appointment.findOneAndUpdate(
         { _id: appointment._id, doctor: appointment.doctor, status: "Confirmed", slot: appointment.slot },
-        { $set: { slot: claimedSlot._id, date: claimedSlot.date, startTime: claimedSlot.startTime, endTime: claimedSlot.endTime } },
+        { $set: { slot: claimedSlot._id, date: claimedSlot.date, startTime: claimedSlot.startTime, endTime: claimedSlot.endTime, rescheduledAt: new Date() } },
         { new: true, runValidators: true, session },
       );
       if (!updated) throw new ApiError(409, "Appointment changed; reload and try again.");

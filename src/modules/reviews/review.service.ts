@@ -59,3 +59,39 @@ export async function getDoctorRatingSummaries(doctorIds: unknown[]) {
   ]);
   return new Map(summaries.map((item) => [String(item._id), { averageRating: item.averageRating, reviewCount: item.reviewCount }]));
 }
+
+export async function listPublicReviews(page: number, limit: number) {
+  const [documents, total] = await Promise.all([
+    Review.find({})
+      .sort({ createdAt: -1 })
+      .skip((page - 1) * limit)
+      .limit(limit)
+      .populate("patient", "name")
+      .populate({ path: "doctor", select: "specialty user", populate: { path: "user", select: "name" } }),
+    Review.countDocuments({}),
+  ]);
+
+  const reviews = documents.map((document) => {
+    const data = document.toObject();
+    const patient = data.patient as unknown as { name?: string } | null;
+    const doctor = data.doctor as unknown as { specialty?: string; user?: { name?: string } | null } | null;
+    return {
+      _id: String(data._id),
+      rating: data.rating,
+      ...(data.comment ? { comment: data.comment } : {}),
+      createdAt: data.createdAt,
+      patient: patient?.name ? { displayName: patient.name.trim().split(/\s+/)[0] } : null,
+      doctor: doctor ? { displayName: doctor.user?.name ?? "CareSync specialist", specialty: doctor.specialty ?? "Specialist" } : null,
+    };
+  });
+
+  return {
+    reviews,
+    pagination: { page, limit, total, totalPages: Math.ceil(total / limit), hasNextPage: page * limit < total, hasPreviousPage: page > 1 },
+  };
+}
+
+export async function listMyReviews(patientId: string) {
+  const reviews = await Review.find({ patient: patientId }).select("appointment").lean();
+  return reviews.map((review) => ({ appointment: String(review.appointment) }));
+}
