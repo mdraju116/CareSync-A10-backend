@@ -1,4 +1,5 @@
 import "dotenv/config";
+import { createPrivateKey } from "node:crypto";
 
 const databaseUrl = process.env.MONGODB_URI?.trim();
 const databaseName = process.env.MONGODB_DB_NAME?.trim() || "caresync_db";
@@ -60,9 +61,22 @@ const sslcommerzStorePassword = process.env.SSLCOMMERZ_STORE_PASSWORD?.trim() ||
 const sslcommerzIsLive = process.env.SSLCOMMERZ_IS_LIVE === "true";
 const jaasAppId = process.env.JAAS_APP_ID?.trim() || undefined;
 const jaasApiKeyId = process.env.JAAS_API_KEY_ID?.trim() || undefined;
-const jaasPrivateKey = process.env.JAAS_PRIVATE_KEY?.trim().replace(/\\n/g, "\n") || undefined;
+const rawJaasPrivateKey = process.env.JAAS_PRIVATE_KEY?.trim();
+const unquotedJaasPrivateKey = rawJaasPrivateKey?.replace(/^['\"]|['\"]$/g, "");
+const jaasPrivateKey = unquotedJaasPrivateKey
+  ?.replace(/\\\\n/g, "\n")
+  .replace(/\\n/g, "\n")
+  .replace(/\\r\\n?/g, "\n") || undefined;
 if ([jaasAppId, jaasApiKeyId, jaasPrivateKey].some(Boolean) && ![jaasAppId, jaasApiKeyId, jaasPrivateKey].every(Boolean)) {
   throw new Error("Set JAAS_APP_ID, JAAS_API_KEY_ID, and JAAS_PRIVATE_KEY together.");
+}
+if (jaasPrivateKey) {
+  try {
+    const signingKey = createPrivateKey({ key: jaasPrivateKey, format: "pem" });
+    if (signingKey.asymmetricKeyType !== "rsa") throw new Error("not RSA");
+  } catch {
+    throw new Error("JAAS_PRIVATE_KEY must be the complete RSA private key PEM downloaded from JaaS; preserve its PEM header and footer.");
+  }
 }
 const apiBaseUrl = process.env.API_BASE_URL?.trim() || `http://localhost:${port}`;
 try {
