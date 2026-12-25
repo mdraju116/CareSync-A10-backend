@@ -182,8 +182,26 @@ async function validateGatewayTransaction(payload: GatewayRecord) {
   const session = await mongoose.startSession();
   try {
     await session.withTransaction(async () => {
+      const appointment = await Appointment.findOne({
+        _id: payment.appointment,
+        patient: payment.patient,
+        status: { $in: ["Pending", "Cancelled", "Confirmed"] },
+      }).session(session);
+      if (!appointment) throw new ApiError(409, "Appointment can no longer be confirmed for this payment.");
+
+      if (appointment.status === "Cancelled") {
+        const restoredSlot = await Slot.findOneAndUpdate(
+          { _id: appointment.slot, isBooked: false },
+          { $set: { isBooked: true } },
+          { returnDocument: "after", session },
+        );
+        if (!restoredSlot) {
+          throw new ApiError(409, "Payment was verified, but the appointment slot is no longer available. Contact CareSync support.");
+        }
+      }
+
       const paid = await Payment.findOneAndUpdate(
-        { _id: payment._id, status: "Pending" },
+        { _id: payment._id, status: { $in: ["Pending", "Cancelled", "Failed"] } },
         { $set: { status: "Paid", validationId: valId, bankTransactionId: typeof verified.bank_tran_id === "string" ? verified.bank_tran_id : undefined, paidAt: new Date() } },
         { returnDocument: "after", session },
       );
@@ -192,12 +210,15 @@ async function validateGatewayTransaction(payload: GatewayRecord) {
         if (!alreadyPaid) throw new ApiError(409, "Payment is no longer pending.");
         return;
       }
-      const confirmed = await Appointment.findOneAndUpdate(
-        { _id: payment.appointment, patient: payment.patient, status: "Pending" },
-        { $set: { status: "Confirmed" } },
-        { returnDocument: "after", session },
-      );
-      if (!confirmed) throw new ApiError(409, "Appointment is no longer pending; payment was not applied.");
+
+      if (appointment.status !== "Confirmed") {
+        const confirmed = await Appointment.findOneAndUpdate(
+          { _id: appointment._id, patient: payment.patient, status: appointment.status },
+          { $set: { status: "Confirmed" } },
+          { returnDocument: "after", session },
+        );
+        if (!confirmed) throw new ApiError(409, "Appointment could not be confirmed for this verified payment.");
+      }
     });
   } finally {
     await session.endSession();
