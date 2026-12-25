@@ -92,9 +92,34 @@ export async function getOperatorAnalytics(userId: string) {  const doctor = awa
   };
 }
 
+async function paidAppointmentsByDoctor() {
+  const [paidCounts, doctors] = await Promise.all([
+    Payment.aggregate<{ _id: mongoose.Types.ObjectId; paidAppointments: number }>([
+      { $match: { status: "Paid" } },
+      { $lookup: { from: Appointment.collection.name, localField: "appointment", foreignField: "_id", as: "appointment" } },
+      { $unwind: "$appointment" },
+      { $group: { _id: "$appointment.doctor", paidAppointments: { $sum: 1 } } },
+    ]),
+    Doctor.find({})
+      .select("user specialty registrationNumber status")
+      .populate<{ user: { name: string } | null }>("user", "name")
+      .lean(),
+  ]);
+  const countByDoctor = new Map(paidCounts.map((item) => [String(item._id), item.paidAppointments]));
+  return doctors
+    .map((doctor) => ({
+      doctorId: String(doctor._id),
+      name: doctor.user?.name ?? "Doctor",
+      specialty: doctor.specialty,
+      registrationNumber: doctor.registrationNumber,
+      status: doctor.status,
+      paidAppointments: countByDoctor.get(String(doctor._id)) ?? 0,
+    }))
+    .sort((a, b) => b.paidAppointments - a.paidAppointments || a.name.localeCompare(b.name));
+}
 export async function getAdminAnalytics() {
   const activeStatuses: AppointmentStatus[] = ["Pending", "Confirmed", "In-Progress"];
-  const [totalUsers, totalDoctors, activeAppointments, monthlyAppointments, revenue, topSpecialties] = await Promise.all([
+  const [totalUsers, totalDoctors, activeAppointments, monthlyAppointments, revenue, topSpecialties, doctorPaidAppointments] = await Promise.all([
     User.countDocuments({ isActive: true }),
     Doctor.countDocuments({ status: "Approved" }),
     Appointment.countDocuments({ status: { $in: activeStatuses } }),
@@ -113,6 +138,7 @@ export async function getAdminAnalytics() {
       { $sort: { appointments: -1 as const } },
       { $limit: 5 },
     ]),
+    paidAppointmentsByDoctor(),
   ]);
   const revenueSummary = revenue[0] ?? { totalRevenue: 0, paidAppointments: 0 };
   return {
@@ -123,5 +149,6 @@ export async function getAdminAnalytics() {
     totalRevenue: revenueSummary.totalRevenue,
     paidAppointments: revenueSummary.paidAppointments,
     topSpecialties,
+    paidAppointmentsByDoctor: doctorPaidAppointments,
   };
 }

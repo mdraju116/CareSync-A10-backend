@@ -69,14 +69,36 @@ export async function listOperatorPayments(userId: string, page: number, limit: 
   if (!doctor) throw new ApiError(404, "Doctor profile was not found for this operator.");
   const appointmentIds = await Appointment.find({ doctor: doctor._id }).distinct("_id");
   const [transactions, total] = await Promise.all([
-    Payment.find({ appointment: { $in: appointmentIds } })
-      .select("appointment patient tranId bankTransactionId amount currency status paidAt createdAt")
-      .sort({ createdAt: -1 })
-      .skip((page - 1) * limit)
-      .limit(limit)
-      .populate({ path: "patient", select: "name email" })
-      .populate({ path: "appointment", select: "date startTime endTime status" })
-      .lean(),
+    Payment.aggregate([
+      { $match: { appointment: { $in: appointmentIds } } },
+      { $lookup: { from: Appointment.collection.name, localField: "appointment", foreignField: "_id", as: "appointment" } },
+      { $unwind: "$appointment" },
+      { $sort: { "appointment.date": -1, "appointment.startTime": -1, paidAt: -1, createdAt: -1 } },
+      { $skip: (page - 1) * limit },
+      { $limit: limit },
+      { $lookup: { from: User.collection.name, localField: "patient", foreignField: "_id", as: "patient" } },
+      { $unwind: { path: "$patient", preserveNullAndEmptyArrays: true } },
+      {
+        $project: {
+          _id: 1,
+          tranId: 1,
+          bankTransactionId: 1,
+          amount: 1,
+          currency: 1,
+          status: 1,
+          paidAt: 1,
+          createdAt: 1,
+          patient: { _id: "$patient._id", name: "$patient.name", email: "$patient.email" },
+          appointment: {
+            _id: "$appointment._id",
+            date: "$appointment.date",
+            startTime: "$appointment.startTime",
+            endTime: "$appointment.endTime",
+            status: "$appointment.status",
+          },
+        },
+      },
+    ]),
     Payment.countDocuments({ appointment: { $in: appointmentIds } }),
   ]);
   return { transactions, pagination: { page, limit, total, totalPages: Math.ceil(total / limit) } };

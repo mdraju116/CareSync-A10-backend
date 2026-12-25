@@ -64,6 +64,8 @@ All routes are under `/api`. Authenticated requests use the `caresync_session` H
 
 The public `GET /api/departments` response includes `doctorCount`, counting approved doctors whose accounts are active.
 
+The admin analytics response includes `paidAppointmentsByDoctor`, with the verified paid appointment count for each doctor.
+
 Patients can list their cancelled appointments with `GET /api/appointments/my/cancelled` and cancel their own pending or confirmed appointments with `PATCH /api/appointments/:appointmentId/cancel`. Cancellation releases the booked slot but does not issue a payment refund.
 Patients can submit one 1–5 star review per completed appointment. `GET /api/reviews/my` returns appointment IDs already reviewed; public review listings are paginated.
 
