@@ -15,6 +15,21 @@ function monthlyAppointmentsPipeline(match: Record<string, unknown>) {
   ];
 }
 
+function reportableOperatorAppointmentsPipeline(doctorId: mongoose.Types.ObjectId): mongoose.PipelineStage[] {
+  return [
+    { $match: { doctor: doctorId } },
+    { $lookup: { from: Payment.collection.name, localField: "_id", foreignField: "appointment", as: "payments" } },
+    {
+      $match: {
+        $or: [
+          { status: { $in: ["Confirmed", "In-Progress", "Completed"] } },
+          { status: "Cancelled", "payments.status": "Paid" },
+        ],
+      },
+    },
+  ];
+}
+
 async function paidRevenueForDoctor(doctorId: mongoose.Types.ObjectId) {
   const [result] = await Payment.aggregate([
     { $match: { status: "Paid" } },
@@ -49,7 +64,7 @@ async function appointmentCountsByModeForDoctor(doctorId: mongoose.Types.ObjectI
     completed: { online: 0, inPerson: 0 },
   };
   for (const row of rows) {
-    const bucket = ["Pending", "Confirmed", "In-Progress"].includes(row.status)
+    const bucket = ["Confirmed", "In-Progress"].includes(row.status)
       ? counts.upcoming
       : row.status === "Completed" ? counts.completed : null;
     if (!bucket) continue;
@@ -62,14 +77,16 @@ async function appointmentCountsByModeForDoctor(doctorId: mongoose.Types.ObjectI
 export async function getOperatorAnalytics(userId: string) {  const doctor = await Doctor.findOne({ user: userId }).select("_id specialty");
   if (!doctor) throw new ApiError(404, "Doctor profile was not found for this operator.");
   const doctorId = doctor._id;
-  const appointmentMatch = { doctor: doctorId };
   const [appointments, monthlyAppointments, revenue, rating, appointmentCountsByMode] = await Promise.all([
     Appointment.aggregate([
-      { $match: appointmentMatch },
+      ...reportableOperatorAppointmentsPipeline(doctorId),
       { $group: { _id: "$status", count: { $sum: 1 } } },
       { $project: { _id: 0, status: "$_id", count: 1 } },
     ]),
-    Appointment.aggregate(monthlyAppointmentsPipeline(appointmentMatch)),
+    Appointment.aggregate([
+      ...reportableOperatorAppointmentsPipeline(doctorId),
+      ...monthlyAppointmentsPipeline({}),
+    ]),
     paidRevenueForDoctor(doctorId),
     averageRatingForDoctor(doctorId),
     appointmentCountsByModeForDoctor(doctorId),
