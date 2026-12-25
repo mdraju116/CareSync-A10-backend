@@ -121,7 +121,7 @@ function generateToken(user: Pick<PublicUser, "id" | "name" | "email" | "avatarU
       },
       iss: "chat",
       sub: appId,
-      room: `${appId}/${roomName}`,
+      room: roomName,
       nbf: now - 10,
       exp: expiresAt,
     },
