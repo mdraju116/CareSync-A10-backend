@@ -20,17 +20,15 @@ export const updateAttendanceSchema = z.object({
   attendance: z.enum(["Attended", "NoShow"]),
 });
 
-const attachmentSchema = z.object({
-  fileName: z.string().trim().min(1).max(255),
-  url: z.string().url().max(2048),
-  contentType: z.enum(["application/pdf", "image/jpeg", "image/png"]),
-  sizeBytes: z.number().int().min(1).max(25 * 1024 * 1024),
-});
-
 export const updateConsultationSchema = z.object({
   consultationNotes: z.string().trim().max(10000).optional(),
-  attachments: z.array(attachmentSchema).max(10).optional(),
 }).refine((value) => Object.keys(value).length > 0, "At least one field is required.");
+
+export const uploadConsultationAttachmentSchema = z.object({
+  fileName: z.string().trim().min(1).max(255),
+  contentType: z.enum(["application/pdf", "image/jpeg", "image/png"]),
+  dataBase64: z.string().min(4).max(5600000),
+});
 
 export const createPrescriptionSchema = z.object({
   diagnosis: z.string().trim().min(1).max(2000),
@@ -45,4 +43,5 @@ export const createPrescriptionSchema = z.object({
 });
 
 export type UpdateConsultationInput = z.infer<typeof updateConsultationSchema>;
+export type UploadConsultationAttachmentInput = z.infer<typeof uploadConsultationAttachmentSchema>;
 export type CreatePrescriptionInput = z.infer<typeof createPrescriptionSchema>;

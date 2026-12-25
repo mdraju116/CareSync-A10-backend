@@ -15,6 +15,9 @@ import {
   updateAppointmentAttendanceController,
   updateAppointmentProgressController,
   updateConsultationDetailsController,
+  uploadConsultationAttachmentController,
+  downloadConsultationAttachmentController,
+  removeConsultationAttachmentController,
 } from "./appointment.controller.js";
 
 export const appointmentRouter = Router();
@@ -31,6 +34,9 @@ appointmentRouter.patch("/:appointmentId/status", asyncHandler(authenticate), au
 appointmentRouter.get("/:appointmentId/patient", asyncHandler(authenticate), authorizeRoles("Operator"), asyncHandler(getAppointmentPatientController));
 appointmentRouter.patch("/:appointmentId/progress", asyncHandler(authenticate), authorizeRoles("Operator"), asyncHandler(updateAppointmentProgressController));
 appointmentRouter.patch("/:appointmentId/attendance", asyncHandler(authenticate), authorizeRoles("Operator"), asyncHandler(updateAppointmentAttendanceController));
+appointmentRouter.post("/:appointmentId/consultation/attachments", asyncHandler(authenticate), authorizeRoles("Operator"), asyncHandler(uploadConsultationAttachmentController));
+appointmentRouter.get("/:appointmentId/consultation/attachments/:attachmentId", asyncHandler(authenticate), authorizeRoles("Operator"), asyncHandler(downloadConsultationAttachmentController));
+appointmentRouter.delete("/:appointmentId/consultation/attachments/:attachmentId", asyncHandler(authenticate), authorizeRoles("Operator"), asyncHandler(removeConsultationAttachmentController));
 appointmentRouter.patch("/:appointmentId/consultation", asyncHandler(authenticate), authorizeRoles("Operator"), asyncHandler(updateConsultationDetailsController));
 appointmentRouter.post("/:appointmentId/prescription", asyncHandler(authenticate), authorizeRoles("Operator"), asyncHandler(createPrescriptionController));
 appointmentRouter.get("/:appointmentId/prescription", asyncHandler(authenticate), authorizeRoles("User", "Operator", "Admin"), asyncHandler(getPrescriptionController));

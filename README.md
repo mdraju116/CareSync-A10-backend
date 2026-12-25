@@ -66,6 +66,12 @@ The public `GET /api/departments` response includes `doctorCount`, counting appr
 
 The admin analytics response includes `paidAppointmentsByDoctor`, with the verified paid appointment count for each doctor.
 
+The authenticated operator `GET /api/doctors/me` response includes `doctorId`. The doctor Reviews page uses that ID with `GET /api/reviews/doctor/:doctorId`, which returns only approved reviews for the verified doctor profile.
+
+Doctors can issue up to two prescriptions per appointment with `POST /api/appointments/:appointmentId/prescription`; `GET /api/appointments/:appointmentId/prescription` returns all prescriptions for an appointment.
+
+Doctor consultation notes are saved through `PATCH /api/appointments/:appointmentId/consultation`. Doctors can upload PDF, JPG, JPEG, and PNG attachments up to 4 MiB each with `POST /api/appointments/:appointmentId/consultation/attachments`, download them with the matching `GET` route, and remove them with the matching `DELETE` route. All file routes require the owning Operator session; files are stored in MongoDB GridFS. Patient appointment responses omit consultation notes and attachment metadata.
+
 Patients can list their cancelled appointments with `GET /api/appointments/my/cancelled` and cancel their own pending or confirmed appointments with `PATCH /api/appointments/:appointmentId/cancel`. Cancellation releases the booked slot but does not issue a payment refund.
 Patients can submit one 1–5 star review per completed appointment. `GET /api/reviews/my` returns appointment IDs already reviewed; public review listings are paginated.
 

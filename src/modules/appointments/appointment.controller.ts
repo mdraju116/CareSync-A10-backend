@@ -10,6 +10,7 @@ import {
   updateAppointmentStatusSchema,
   updateAttendanceSchema,
   updateConsultationSchema,
+  uploadConsultationAttachmentSchema,
 } from "./appointment.validation.js";
 import {
   createPrescription,
@@ -21,6 +22,9 @@ import {
   updateAppointmentAttendance,
   updateAppointmentProgress,
   updateConsultationDetails,
+  uploadConsultationAttachment,
+  streamConsultationAttachment,
+  removeConsultationAttachment,
 } from "./appointment-management.service.js";
 
 export async function bookAppointmentController(request: Request, response: Response): Promise<void> {
@@ -104,12 +108,30 @@ export async function updateConsultationDetailsController(request: Request, resp
   response.status(200).json(createApiResponse("Consultation details updated.", appointment));
 }
 
+export async function uploadConsultationAttachmentController(request: Request, response: Response): Promise<void> {
+  if (!request.authUser) throw new ApiError(401, "Authentication is required.");
+  const parsed = uploadConsultationAttachmentSchema.safeParse(request.body);
+  if (!parsed.success) throw new ApiError(400, "Consultation attachment details are invalid.", parsed.error.issues);
+  const attachment = await uploadConsultationAttachment(request.authUser.id, String(request.params.appointmentId), parsed.data);
+  response.status(201).json(createApiResponse("Consultation attachment uploaded.", attachment));
+}
+
+export async function downloadConsultationAttachmentController(request: Request, response: Response): Promise<void> {
+  if (!request.authUser) throw new ApiError(401, "Authentication is required.");
+  await streamConsultationAttachment(request.authUser.id, String(request.params.appointmentId), String(request.params.attachmentId), response);
+}
+
+export async function removeConsultationAttachmentController(request: Request, response: Response): Promise<void> {
+  if (!request.authUser) throw new ApiError(401, "Authentication is required.");
+  await removeConsultationAttachment(request.authUser.id, String(request.params.appointmentId), String(request.params.attachmentId));
+  response.status(200).json(createApiResponse("Consultation attachment removed.", null));
+}
 export async function createPrescriptionController(request: Request, response: Response): Promise<void> {
   if (!request.authUser) throw new ApiError(401, "Authentication is required.");
   const parsed = createPrescriptionSchema.safeParse(request.body);
   if (!parsed.success) throw new ApiError(400, "Prescription details are invalid.", parsed.error.issues);
-  const prescription = await createPrescription(request.authUser.id, String(request.params.appointmentId), parsed.data);
-  response.status(201).json(createApiResponse("Prescription issued.", prescription));
+  const result = await createPrescription(request.authUser.id, String(request.params.appointmentId), parsed.data);
+  response.status(201).json(createApiResponse("Prescription issued.", result));
 }
 
 export async function getPrescriptionController(request: Request, response: Response): Promise<void> {

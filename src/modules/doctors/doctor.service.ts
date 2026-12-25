@@ -115,7 +115,7 @@ export async function listDoctorApplications(status: DoctorStatus = "Pending") {
 export async function getOwnDoctorApproval(userId: string) {
   const doctor = await Doctor.findOne({ user: userId }).select("status isVerified consultationFee").lean();
   if (!doctor) throw new ApiError(404, "Doctor profile was not found.");
-  return { status: doctor.status, isVerified: doctor.isVerified, consultationFee: doctor.consultationFee };
+  return { doctorId: String(doctor._id), status: doctor.status, isVerified: doctor.isVerified, consultationFee: doctor.consultationFee };
 }
 
 export async function createDoctorProfile(userId: string, input: Required<Pick<DoctorProfileInput, "specialty" | "qualifications" | "registrationNumber" | "consultationFee" | "location">> & DoctorProfileInput) {

@@ -1,11 +1,12 @@
 import mongoose from "mongoose";
+import type { Response } from "express";
 import { ApiError } from "../../utils/ApiError.js";
 import { Doctor } from "../doctors/doctor.model.js";
 import { Prescription } from "../prescriptions/prescription.model.js";
 import { Slot } from "../slots/slot.model.js";
 import { Payment } from "../payments/payment.model.js";
 import { Appointment, type AppointmentStatus } from "./appointment.model.js";
-import type { CreatePrescriptionInput, UpdateConsultationInput } from "./appointment.validation.js";
+import type { CreatePrescriptionInput, UpdateConsultationInput, UploadConsultationAttachmentInput } from "./appointment.validation.js";
 
 async function getDoctorForOperator(userId: string) {
   const doctor = await Doctor.findOne({ user: userId });
@@ -24,6 +25,7 @@ async function getOwnedAppointment(userId: string, appointmentId: string) {
 export async function listPatientAppointments(patientId: string, completed: boolean, cancelled = false) {
   const statuses: AppointmentStatus[] = completed ? ["Completed"] : cancelled ? ["Cancelled"] : ["Pending", "Confirmed", "In-Progress"];
   return Appointment.find({ patient: patientId, status: { $in: statuses } })
+    .select("-consultationNotes -attachments")
     .sort({ date: 1, startTime: 1 })
     .populate({
       path: "doctor",
@@ -141,31 +143,151 @@ export async function updateConsultationDetails(userId: string, appointmentId: s
     throw new ApiError(409, "Consultation details can only be added while in progress or after completion.");
   }
   if (input.consultationNotes !== undefined) appointment.consultationNotes = input.consultationNotes;
-  if (input.attachments !== undefined) appointment.set("attachments", input.attachments);
   await appointment.save();
   return appointment;
 }
 
+const consultationAttachmentBucketName = "consultationAttachments";
+const maxConsultationAttachmentBytes = 4 * 1024 * 1024;
+
+function databaseGridFsBucket() {
+  const database = mongoose.connection.db;
+  if (!database) throw new ApiError(503, "File storage is not available.");
+  return new mongoose.mongo.GridFSBucket(database, { bucketName: consultationAttachmentBucketName });
+}
+
+function hasExpectedFileSignature(buffer: Buffer, contentType: UploadConsultationAttachmentInput["contentType"]): boolean {
+  if (contentType === "application/pdf") return buffer.subarray(0, 5).toString("ascii") === "%PDF-";
+  if (contentType === "image/jpeg") return buffer.length >= 3 && buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff;
+  return buffer.length >= 8 && buffer.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
+}
+
+function safeAttachmentFileName(fileName: string): string {
+  return fileName.replace(/[\/\\\x00-\x1f\x7f]/g, "_").trim().slice(0, 255) || "consultation-attachment";
+}
+
+export async function uploadConsultationAttachment(userId: string, appointmentId: string, input: UploadConsultationAttachmentInput) {
+  const appointment = await getOwnedAppointment(userId, appointmentId);
+  if (!["In-Progress", "Completed"].includes(appointment.status)) {
+    throw new ApiError(409, "Attachments can only be added during an active or completed consultation.");
+  }
+  if (appointment.attachments.length >= 10) throw new ApiError(409, "An appointment can have up to 10 consultation attachments.");
+  if (!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(input.dataBase64)) {
+    throw new ApiError(400, "The uploaded file data is invalid.");
+  }
+
+  const buffer = Buffer.from(input.dataBase64, "base64");
+  if (buffer.length < 1 || buffer.length > maxConsultationAttachmentBytes) {
+    throw new ApiError(400, "Each consultation attachment must be 4 MB or smaller.");
+  }
+  if (!hasExpectedFileSignature(buffer, input.contentType)) {
+    throw new ApiError(400, "The file contents do not match the selected PDF or image type.");
+  }
+
+  const fileName = safeAttachmentFileName(input.fileName);
+  const bucket = databaseGridFsBucket();
+  const upload = bucket.openUploadStream(fileName, {
+    metadata: {
+      appointmentId: String(appointment._id),
+      doctorId: String(appointment.doctor),
+      uploadedBy: userId,
+      fileName,
+      contentType: input.contentType,
+      sizeBytes: buffer.length,
+    },
+  });
+  await new Promise<void>((resolve, reject) => {
+    upload.once("error", reject);
+    upload.once("finish", resolve);
+    upload.end(buffer);
+  });
+
+  const attachment = {
+    fileName,
+    url: "/appointments/" + String(appointment._id) + "/consultation/attachments/" + String(upload.id),
+    contentType: input.contentType,
+    sizeBytes: buffer.length,
+  };
+  try {
+    const updated = await Appointment.findOneAndUpdate(
+      { _id: appointment._id, doctor: appointment.doctor, status: { $in: ["In-Progress", "Completed"] } },
+      { $push: { attachments: attachment } },
+      { returnDocument: "after", runValidators: true },
+    );
+    if (!updated) throw new ApiError(409, "Appointment changed; reload and try again.");
+  } catch (error) {
+    await bucket.delete(upload.id).catch(() => undefined);
+    throw error;
+  }
+  return attachment;
+}
+
+export async function streamConsultationAttachment(userId: string, appointmentId: string, attachmentId: string, response: Response): Promise<void> {
+  const appointment = await getOwnedAppointment(userId, appointmentId);
+  if (!mongoose.Types.ObjectId.isValid(attachmentId)) throw new ApiError(404, "Consultation attachment was not found.");
+  const attachmentPath = "/appointments/" + String(appointment._id) + "/consultation/attachments/" + attachmentId;
+  if (!appointment.attachments.some((attachment) => attachment.url === attachmentPath)) {
+    throw new ApiError(404, "Consultation attachment was not found for this appointment.");
+  }
+
+  const bucket = databaseGridFsBucket();
+  const [file] = await bucket.find({
+    _id: new mongoose.Types.ObjectId(attachmentId),
+    "metadata.appointmentId": String(appointment._id),
+    "metadata.doctorId": String(appointment.doctor),
+  }).limit(1).toArray();
+  if (!file) throw new ApiError(404, "Consultation attachment was not found.");
+
+  const fileName = safeAttachmentFileName(String(file.metadata?.fileName || file.filename));
+  response.setHeader("Content-Type", String(file.metadata?.contentType || "application/octet-stream"));
+  response.setHeader("Content-Disposition", "attachment; filename=" + JSON.stringify(fileName));
+  response.setHeader("Content-Length", file.length);
+  response.setHeader("Cache-Control", "private, no-store");
+  response.setHeader("X-Content-Type-Options", "nosniff");
+  const download = bucket.openDownloadStream(file._id);
+  download.on("error", () => response.destroy());
+  download.pipe(response);
+}
+
+export async function removeConsultationAttachment(userId: string, appointmentId: string, attachmentId: string) {
+  const appointment = await getOwnedAppointment(userId, appointmentId);
+  if (!mongoose.Types.ObjectId.isValid(attachmentId)) throw new ApiError(404, "Consultation attachment was not found.");
+  const attachmentPath = "/appointments/" + String(appointment._id) + "/consultation/attachments/" + attachmentId;
+  if (!appointment.attachments.some((attachment) => attachment.url === attachmentPath)) {
+    throw new ApiError(404, "Consultation attachment was not found for this appointment.");
+  }
+
+  const bucket = databaseGridFsBucket();
+  const fileId = new mongoose.Types.ObjectId(attachmentId);
+  const [file] = await bucket.find({
+    _id: fileId,
+    "metadata.appointmentId": String(appointment._id),
+    "metadata.doctorId": String(appointment.doctor),
+  }).limit(1).toArray();
+  if (!file) throw new ApiError(404, "Consultation attachment was not found.");
+
+  await bucket.delete(fileId);
+  await Appointment.updateOne(
+    { _id: appointment._id, doctor: appointment.doctor },
+    { $pull: { attachments: { url: attachmentPath } } },
+  );
+}
 export async function createPrescription(userId: string, appointmentId: string, input: CreatePrescriptionInput) {
   const appointment = await getOwnedAppointment(userId, appointmentId);
   if (!["In-Progress", "Completed"].includes(appointment.status)) {
     throw new ApiError(409, "A prescription can only be issued during an active or completed consultation.");
   }
-  try {
-    return await Prescription.create({
-      appointment: appointment._id,
-      patient: appointment.patient,
-      doctor: appointment.doctor,
-      ...input,
-    });
-  } catch (error) {
-    if (typeof error === "object" && error !== null && "code" in error && error.code === 11000) {
-      throw new ApiError(409, "A prescription already exists for this appointment.");
-    }
-    throw error;
-  }
-}
+  const issuedCount = await Prescription.countDocuments({ appointment: appointment._id });
+  if (issuedCount >= 2) throw new ApiError(409, "This appointment already has the maximum of 2 prescriptions.");
 
+  const prescription = await Prescription.create({
+    appointment: appointment._id,
+    patient: appointment.patient,
+    doctor: appointment.doctor,
+    ...input,
+  });
+  return { prescription, prescriptionCount: issuedCount + 1 };
+}
 export async function getAppointmentPrescription(viewerId: string, viewerRole: "Admin" | "Operator" | "User", appointmentId: string) {
   if (!/^[a-f\d]{24}$/i.test(appointmentId)) throw new ApiError(400, "Appointment ID is invalid.");
   const appointment = await Appointment.findById(appointmentId);
@@ -179,9 +301,14 @@ export async function getAppointmentPrescription(viewerId: string, viewerRole: "
     if (!doctor) throw new ApiError(404, "Appointment was not found.");
   }
 
-  const prescription = await Prescription.findOne({ appointment: appointment._id })
+  const prescriptions = await Prescription.find({ appointment: appointment._id })
+    .sort({ createdAt: 1 })
     .populate("patient", "name email")
-    .populate("doctor", "specialty clinicName");
-  if (!prescription) throw new ApiError(404, "Prescription was not found.");
-  return prescription;
+    .populate({
+      path: "doctor",
+      select: "specialty clinicName location registrationNumber",
+      populate: { path: "user", select: "name" },
+    });
+  if (!prescriptions.length) throw new ApiError(404, "Prescription was not found.");
+  return prescriptions;
 }
