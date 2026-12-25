@@ -36,7 +36,7 @@ export async function bookAppointment(patientId: string, slotId: string) {
   const claimedSlot = await Slot.findOneAndUpdate(
     { _id: slotObjectId, isBooked: false },
     { $set: { isBooked: true } },
-    { new: true },
+    { returnDocument: "after" },
   );
   if (!claimedSlot) throw new ApiError(409, "This slot is already booked.");
 
@@ -65,7 +65,7 @@ export async function cancelOwnAppointment(patientId: string, appointmentId: str
   const appointment = await Appointment.findOneAndUpdate(
     { _id: appointmentId, patient: patientId, status: { $in: ["Pending", "Confirmed"] } },
     { $set: { status: "Cancelled" } },
-    { new: true },
+    { returnDocument: "after" },
   );
   if (!appointment) {
     const existing = await Appointment.findOne({ _id: appointmentId, patient: patientId });
@@ -105,7 +105,7 @@ export async function updateAppointmentStatus(appointmentId: string, status: "Co
   const claimedSlot = await Slot.findOneAndUpdate(
     { _id: appointment.slot, isBooked: false },
     { $set: { isBooked: true } },
-    { new: true },
+    { returnDocument: "after" },
   );
   if (!claimedSlot) throw new ApiError(409, "The slot is no longer available.");
   appointment.status = "Confirmed";

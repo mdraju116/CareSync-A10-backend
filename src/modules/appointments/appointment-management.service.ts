@@ -76,14 +76,14 @@ export async function rescheduleOperatorAppointment(userId: string, appointmentI
       const claimedSlot = await Slot.findOneAndUpdate(
         { _id: targetSlot._id, doctor: appointment.doctor, mode: currentSlot.mode, isBooked: false },
         { $set: { isBooked: true } },
-        { new: true, session },
+        { returnDocument: "after", session },
       );
       if (!claimedSlot) throw new ApiError(409, "This slot is no longer available.");
 
       const updated = await Appointment.findOneAndUpdate(
         { _id: appointment._id, doctor: appointment.doctor, status: "Confirmed", slot: appointment.slot },
         { $set: { slot: claimedSlot._id, date: claimedSlot.date, startTime: claimedSlot.startTime, endTime: claimedSlot.endTime, rescheduledAt: new Date() } },
-        { new: true, runValidators: true, session },
+        { returnDocument: "after", runValidators: true, session },
       );
       if (!updated) throw new ApiError(409, "Appointment changed; reload and try again.");
 
@@ -119,7 +119,7 @@ export async function updateAppointmentProgress(userId: string, appointmentId: s
   const updated = await Appointment.findOneAndUpdate(
     { _id: appointment._id, status: appointment.status },
     { $set: { status: nextStatus } },
-    { new: true, runValidators: true },
+    { returnDocument: "after", runValidators: true },
   );
   if (!updated) throw new ApiError(409, "Appointment status changed; reload and try again.");
   return updated;

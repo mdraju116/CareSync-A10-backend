@@ -11,7 +11,7 @@ export async function getOwnProfile(userId: string) {
 }
 
 export async function updateOwnProfile(userId: string, input: { name?: string; phone?: string }) {
-  const user = await User.findByIdAndUpdate(userId, { $set: input }, { new: true, runValidators: true })
+  const user = await User.findByIdAndUpdate(userId, { $set: input }, { returnDocument: "after", runValidators: true })
     .select(publicUserFields)
     .lean();
   if (!user) throw new ApiError(404, "User account was not found.");
@@ -66,7 +66,7 @@ export async function uploadOwnAvatar(userId: string, image: string) {
     const user = await User.findByIdAndUpdate(
       userId,
       { $set: { avatarUrl: imageUrl.toString() } },
-      { new: true, runValidators: true },
+      { returnDocument: "after", runValidators: true },
     ).select(publicUserFields).lean();
     if (!user) throw new ApiError(404, "User account was not found.");
     return { user, avatarUrl: imageUrl.toString(), sizeBytes: decoded.bytes.length, contentType: decoded.mimeType };
@@ -109,7 +109,7 @@ export async function updateAdminUser(actorId: string, userId: string, input: { 
   if (demotesActiveAdmin && await User.countDocuments({ role: "Admin", isActive: true }) <= 1) {
     throw new ApiError(409, "At least one active admin account must remain.");
   }
-  const user = await User.findByIdAndUpdate(userId, { $set: input }, { new: true, runValidators: true })
+  const user = await User.findByIdAndUpdate(userId, { $set: input }, { returnDocument: "after", runValidators: true })
     .select(publicUserFields)
     .lean();
   if (!user) throw new ApiError(404, "User account was not found.");

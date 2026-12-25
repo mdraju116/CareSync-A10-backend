@@ -145,7 +145,7 @@ export async function updateOwnDoctorProfile(userId: string, input: DoctorProfil
   delete update.departmentId;
   if (input.departmentId !== undefined) update.department = await resolveDepartment(input.departmentId);
   try {
-    const doctor = await Doctor.findOneAndUpdate({ user: userId }, update, { new: true, runValidators: true })
+    const doctor = await Doctor.findOneAndUpdate({ user: userId }, update, { returnDocument: "after", runValidators: true })
       .populate("user", "name email phone avatarUrl")
       .populate("department", "name slug");
     if (!doctor) throw new ApiError(404, "Doctor profile was not found.");
@@ -158,7 +158,7 @@ export async function updateOwnDoctorProfile(userId: string, input: DoctorProfil
 
 export async function updateDoctorStatus(doctorId: string, status: "Approved" | "Rejected" | "Suspended") {
   if (!/^[a-f\d]{24}$/i.test(doctorId)) throw new ApiError(400, "Doctor ID is invalid.");
-  const doctor = await Doctor.findByIdAndUpdate(doctorId, { status, isVerified: status === "Approved" }, { new: true, runValidators: true })
+  const doctor = await Doctor.findByIdAndUpdate(doctorId, { status, isVerified: status === "Approved" }, { returnDocument: "after", runValidators: true })
     .populate("user", "name email phone")
     .populate("department", "name slug");
   if (!doctor) throw new ApiError(404, "Doctor profile was not found.");
@@ -167,7 +167,7 @@ export async function updateDoctorStatus(doctorId: string, status: "Approved" | 
 
 export async function updateDoctorVerification(doctorId: string, isVerified: boolean) {
   if (!/^[a-f\d]{24}$/i.test(doctorId)) throw new ApiError(400, "Doctor ID is invalid.");
-  const doctor = await Doctor.findByIdAndUpdate(doctorId, { isVerified }, { new: true, runValidators: true })
+  const doctor = await Doctor.findByIdAndUpdate(doctorId, { isVerified }, { returnDocument: "after", runValidators: true })
     .populate("user", "name email phone")
     .populate("department", "name slug");
   if (!doctor) throw new ApiError(404, "Doctor profile was not found.");

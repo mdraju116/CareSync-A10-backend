@@ -155,7 +155,7 @@ export async function listPendingReviewRequests(page: number, limit: number) {
 
 export async function updateReviewStatus(reviewId: string, status: ReviewStatus) {
   if (!/^[a-f\d]{24}$/i.test(reviewId)) throw new ApiError(400, "Review ID is invalid.");
-  const review = await Review.findByIdAndUpdate(reviewId, { status }, { new: true, runValidators: true });
+  const review = await Review.findByIdAndUpdate(reviewId, { status }, { returnDocument: "after", runValidators: true });
   if (!review) throw new ApiError(404, "Review was not found.");
   return review;
 }

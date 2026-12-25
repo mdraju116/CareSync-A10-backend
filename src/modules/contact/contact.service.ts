@@ -15,7 +15,7 @@ export async function listSupportRequests(page: number, limit: number) {
 }
 
 export async function closeSupportRequest(ticketId: string) {
-  return SupportTicket.findByIdAndUpdate(ticketId, { status: "Resolved" }, { new: true, runValidators: true })
+  return SupportTicket.findByIdAndUpdate(ticketId, { status: "Resolved" }, { returnDocument: "after", runValidators: true })
     .select("_id name email subject message status createdAt updatedAt")
     .lean();
 }

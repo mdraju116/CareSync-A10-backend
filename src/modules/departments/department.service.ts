@@ -52,7 +52,7 @@ export async function updateDepartment(departmentId: string, input: { name?: str
     ...(input.name ? { slug: createSlug(input.name) } : {}),
   };
   try {
-    const department = await Department.findByIdAndUpdate(departmentId, update, { new: true, runValidators: true });
+    const department = await Department.findByIdAndUpdate(departmentId, update, { returnDocument: "after", runValidators: true });
     if (!department) throw new ApiError(404, "Department was not found.");
     return department;
   } catch (error) {
@@ -63,7 +63,7 @@ export async function updateDepartment(departmentId: string, input: { name?: str
 
 export async function deactivateDepartment(departmentId: string) {
   if (!/^[a-f\d]{24}$/i.test(departmentId)) throw new ApiError(400, "Department ID is invalid.");
-  const department = await Department.findByIdAndUpdate(departmentId, { isActive: false }, { new: true });
+  const department = await Department.findByIdAndUpdate(departmentId, { isActive: false }, { returnDocument: "after" });
   if (!department) throw new ApiError(404, "Department was not found.");
   return department;
 }

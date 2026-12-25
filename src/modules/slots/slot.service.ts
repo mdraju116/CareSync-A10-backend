@@ -82,7 +82,7 @@ export async function updateOwnSlot(userId: string, slotId: string, input: Updat
   const updated = await Slot.findOneAndUpdate(
     { _id: slot._id, doctor: doctor._id, isBooked: false },
     { $set: input },
-    { new: true, runValidators: true },
+    { returnDocument: "after", runValidators: true },
   );
   if (!updated) throw new ApiError(409, "A booked slot cannot be changed.");
   return updated.populate("doctor", "specialty clinicName");

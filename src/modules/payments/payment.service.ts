@@ -185,7 +185,7 @@ async function validateGatewayTransaction(payload: GatewayRecord) {
       const paid = await Payment.findOneAndUpdate(
         { _id: payment._id, status: "Pending" },
         { $set: { status: "Paid", validationId: valId, bankTransactionId: typeof verified.bank_tran_id === "string" ? verified.bank_tran_id : undefined, paidAt: new Date() } },
-        { new: true, session },
+        { returnDocument: "after", session },
       );
       if (!paid) {
         const alreadyPaid = await Payment.findOne({ _id: payment._id, status: "Paid" }).session(session);
@@ -195,7 +195,7 @@ async function validateGatewayTransaction(payload: GatewayRecord) {
       const confirmed = await Appointment.findOneAndUpdate(
         { _id: payment.appointment, patient: payment.patient, status: "Pending" },
         { $set: { status: "Confirmed" } },
-        { new: true, session },
+        { returnDocument: "after", session },
       );
       if (!confirmed) throw new ApiError(409, "Appointment is no longer pending; payment was not applied.");
     });
@@ -214,13 +214,13 @@ export async function handlePaymentCallback(kind: "success" | "fail" | "cancel" 
   const updated = await Payment.findOneAndUpdate(
     { _id: payment._id, status: "Pending" },
     { $set: { status: nextStatus } },
-    { new: true },
+    { returnDocument: "after" },
   );
   if (updated) {
     const cancelledAppointment = await Appointment.findOneAndUpdate(
       { _id: payment.appointment, status: "Pending" },
       { $set: { status: "Cancelled" } },
-      { new: true },
+      { returnDocument: "after" },
     );
     if (cancelledAppointment) {
       await Slot.updateOne({ _id: cancelledAppointment.slot, isBooked: true }, { $set: { isBooked: false } });
