@@ -7,6 +7,7 @@ import { Doctor } from "../doctors/doctor.model.js";
 import { Slot } from "../slots/slot.model.js";
 import { User } from "../users/user.model.js";
 import { Payment } from "./payment.model.js";
+import { ensurePaidOnlineAppointmentRoom } from "../appointments/appointment-video.service.js";
 
 type GatewayRecord = Record<string, unknown>;
 
@@ -241,6 +242,7 @@ async function validateGatewayTransaction(payload: GatewayRecord) {
         );
         if (!confirmed) throw new ApiError(409, "Appointment could not be confirmed for this verified payment.");
       }
+      await ensurePaidOnlineAppointmentRoom(appointment._id.toString(), session);
     });
   } finally {
     await session.endSession();

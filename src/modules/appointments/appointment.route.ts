@@ -18,6 +18,9 @@ import {
   uploadConsultationAttachmentController,
   downloadConsultationAttachmentController,
   removeConsultationAttachmentController,
+  startVideoConsultationController,
+  accessVideoConsultationController,
+  endVideoConsultationController,
 } from "./appointment.controller.js";
 
 export const appointmentRouter = Router();
@@ -40,3 +43,6 @@ appointmentRouter.delete("/:appointmentId/consultation/attachments/:attachmentId
 appointmentRouter.patch("/:appointmentId/consultation", asyncHandler(authenticate), authorizeRoles("Operator"), asyncHandler(updateConsultationDetailsController));
 appointmentRouter.post("/:appointmentId/prescription", asyncHandler(authenticate), authorizeRoles("Operator"), asyncHandler(createPrescriptionController));
 appointmentRouter.get("/:appointmentId/prescription", asyncHandler(authenticate), authorizeRoles("User", "Operator", "Admin"), asyncHandler(getPrescriptionController));
+appointmentRouter.post("/:appointmentId/video/start", asyncHandler(authenticate), authorizeRoles("Operator"), asyncHandler(startVideoConsultationController));
+appointmentRouter.post("/:appointmentId/video/access", asyncHandler(authenticate), authorizeRoles("User", "Operator"), asyncHandler(accessVideoConsultationController));
+appointmentRouter.post("/:appointmentId/video/end", asyncHandler(authenticate), authorizeRoles("Operator"), asyncHandler(endVideoConsultationController));

@@ -14,6 +14,15 @@ const attachmentSchema = new Schema(
   { _id: false },
 );
 
+const videoConsultationSchema = new Schema(
+  {
+    roomName: { type: String, trim: true, maxlength: 64 },
+    startedAt: { type: Date },
+    endedAt: { type: Date },
+  },
+  { _id: false },
+);
+
 const appointmentSchema = new Schema(
   {
     patient: {
@@ -72,6 +81,7 @@ const appointmentSchema = new Schema(
       type: [attachmentSchema],
       default: [],
     },
+    videoConsultation: { type: videoConsultationSchema },
   },
   { timestamps: true },
 );
@@ -82,6 +92,7 @@ appointmentSchema.index(
 );
 appointmentSchema.index({ doctor: 1, date: 1, status: 1, startTime: 1, endTime: 1 });
 appointmentSchema.index({ patient: 1, createdAt: -1 });
+appointmentSchema.index({ "videoConsultation.roomName": 1 }, { unique: true, sparse: true });
 
 export type AppointmentDocument = InferSchemaType<typeof appointmentSchema>;
 export const Appointment = model("Appointment", appointmentSchema);

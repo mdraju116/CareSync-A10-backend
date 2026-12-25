@@ -36,6 +36,9 @@
 - Restrict credentialed CORS to the configured frontend origin.
 - Enforce authentication, role permissions, and resource ownership in backend routes.
 - Do not mark payments paid until the gateway callback is verified.
+- Consultation notes and attachments are doctor-only. Use the owning Operator's authenticated routes; attachment upload accepts PDF, JPG, JPEG, and PNG files up to 4 MiB each. Keep attachment metadata and notes out of patient-facing responses, and support the matching owner-checked download and delete routes.
+- Prescriptions are issued by an owning Operator only during an In-Progress or Completed consultation. A visit can have at most two prescriptions, each with 1–30 medicines. `GET /appointments/:appointmentId/prescription` is available to User, Operator, and Admin sessions; enforce patient ownership for User and doctor ownership for Operator.
+- JaaS signing keys are backend-only. Video access requires a paid online appointment, a Confirmed or In-Progress status, and the assigned doctor or patient. Sign short-lived room-scoped participant JWTs with RS256; only the assigned doctor receives moderator access. The doctor-only end action must destroy the JaaS room before recording its ended state.
 
 ## Milestone workflow
 

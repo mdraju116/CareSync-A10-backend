@@ -42,6 +42,7 @@ The server connects to MongoDB and seeds the initial admin (when all three `INIT
 | `GEMINI_API_KEY` | For AI | Gemini API key; kept server-side |
 | `GEMINI_MODEL` | No | Gemini model; defaults to `gemini-3.5-flash-lite` |
 | `IMGBB_API_KEY` | For uploads | ImgBB API key; kept server-side |
+| `JAAS_APP_ID`, `JAAS_API_KEY_ID`, `JAAS_PRIVATE_KEY` | For video | JaaS App ID, matching API key ID (full `AppID/keyId` or key ID suffix), and RSA private key PEM; keep all values on the backend |
 
 ## API overview
 
@@ -55,7 +56,7 @@ All routes are under `/api`. Authenticated requests use the `caresync_session` H
 | Departments | `GET /departments`, `GET /departments/:departmentId`, department `POST`/`PATCH`/`DELETE` | Reads public; writes Admin |
 | Doctors | `GET /doctors`, `GET /doctors/:doctorId`, operator `GET /doctors/me`, `POST /doctors/me`, `PATCH /doctors/me`, admin applications/status/verification routes | Public, Operator, or Admin by route |
 | Slots | `GET /slots`, `GET /slots/me`, slot `POST`/`PATCH`/`DELETE` | Reads public; management Operator |
-| Appointments | booking, patient upcoming/completed, operator queue, cancellation, progress, attendance, consultation, patient details, prescriptions | Patient/Operator/Admin by route |
+| Appointments | booking, patient upcoming/completed, operator queue, cancellation, progress, attendance, consultation, prescriptions, and video start/access/end | Patient/Operator/Admin by route; video restricted to the appointment patient and assigned doctor |
 | Payments | `POST /payments/initiate`, patient `GET /payments/my`, paginated admin `GET /payments/admin`, `GET` or `POST /payments/callback/:kind` | Patient/admin by route; gateway callbacks public and validated server-side |
 | Analytics | `GET /analytics/operator`, `GET /analytics/admin` | Operator, Admin |
 | Reviews | `POST /reviews`, `GET /reviews`, `GET /reviews/my`, `GET /reviews/doctor/:doctorId`, admin `GET /reviews/admin/requests`, `PATCH /reviews/admin/:reviewId/status` | Patient submission/history; public lists approved reviews; moderation requires Admin |
@@ -68,9 +69,11 @@ The admin analytics response includes `paidAppointmentsByDoctor`, with the verif
 
 The authenticated operator `GET /api/doctors/me` response includes `doctorId`. The doctor Reviews page uses that ID with `GET /api/reviews/doctor/:doctorId`, which returns only approved reviews for the verified doctor profile.
 
-Doctors can issue up to two prescriptions per appointment with `POST /api/appointments/:appointmentId/prescription`; `GET /api/appointments/:appointmentId/prescription` returns all prescriptions for an appointment.
+Doctors can issue up to two prescriptions per appointment with `POST /api/appointments/:appointmentId/prescription`, during an active or completed consultation. Each prescription contains 1–30 medicines. `GET /api/appointments/:appointmentId/prescription` returns all prescriptions for an appointment to its patient, owning doctor, or an admin. The backend removes the legacy unique-per-appointment index at startup so the two-prescription limit can be enforced by the service.
 
 Doctor consultation notes are saved through `PATCH /api/appointments/:appointmentId/consultation`. Doctors can upload PDF, JPG, JPEG, and PNG attachments up to 4 MiB each with `POST /api/appointments/:appointmentId/consultation/attachments`, download them with the matching `GET` route, and remove them with the matching `DELETE` route. All file routes require the owning Operator session; files are stored in MongoDB GridFS. Patient appointment responses omit consultation notes and attachment metadata.
+
+Video consultations use `POST /api/appointments/:appointmentId/video/start` (assigned Operator), `POST /api/appointments/:appointmentId/video/access` (assigned Operator or patient), and `POST /api/appointments/:appointmentId/video/end` (assigned Operator). Video access requires a verified `Paid` payment, an `Online` slot, and a `Confirmed` or `In-Progress` appointment. The doctor starts the consultation, which moves a confirmed appointment to `In-Progress`; ending destroys the JaaS conference and closes video access without completing the appointment. Participant tokens are short-lived, room-scoped, and signed only by the backend. Appointment lists omit the room name.
 
 Patients can list their cancelled appointments with `GET /api/appointments/my/cancelled` and cancel their own pending or confirmed appointments with `PATCH /api/appointments/:appointmentId/cancel`. Cancellation releases the booked slot but does not issue a payment refund.
 Patients can submit one 1–5 star review per completed appointment. `GET /api/reviews/my` returns appointment IDs already reviewed; public review listings are paginated.

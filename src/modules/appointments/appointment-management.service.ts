@@ -25,7 +25,7 @@ async function getOwnedAppointment(userId: string, appointmentId: string) {
 export async function listPatientAppointments(patientId: string, completed: boolean, cancelled = false) {
   const statuses: AppointmentStatus[] = completed ? ["Completed"] : cancelled ? ["Cancelled"] : ["Pending", "Confirmed", "In-Progress"];
   return Appointment.find({ patient: patientId, status: { $in: statuses } })
-    .select("-consultationNotes -attachments")
+    .select("-consultationNotes -attachments -videoConsultation.roomName")
     .sort({ date: 1, startTime: 1 })
     .populate({
       path: "doctor",
@@ -41,6 +41,7 @@ export async function listPatientAppointments(patientId: string, completed: bool
 export async function listOperatorQueue(userId: string) {
   const doctor = await getDoctorForOperator(userId);
   return Appointment.find({ doctor: doctor._id, status: { $in: ["Pending", "Confirmed", "In-Progress", "Completed"] } })
+    .select("-videoConsultation.roomName")
     .sort({ date: 1, startTime: 1 })
     .populate("patient", "name email phone avatarUrl")
     .populate("slot", "date startTime endTime mode");
@@ -116,6 +117,10 @@ export async function updateAppointmentProgress(userId: string, appointmentId: s
   if (!allowed.includes(appointment.status)) {
     if (appointment.status === nextStatus) return appointment;
     throw new ApiError(409, `Appointment cannot transition from ${appointment.status} to ${nextStatus}.`);
+  }
+  if (nextStatus === "Completed" && appointment.videoConsultation?.startedAt && !appointment.videoConsultation.endedAt) {
+    const slot = await Slot.findById(appointment.slot).select("mode");
+    if (slot?.mode === "Online") throw new ApiError(409, "End the active video consultation before completing this appointment.");
   }
 
   const updated = await Appointment.findOneAndUpdate(

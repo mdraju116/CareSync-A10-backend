@@ -26,6 +26,7 @@ import {
   streamConsultationAttachment,
   removeConsultationAttachment,
 } from "./appointment-management.service.js";
+import { accessVideoConsultation, endVideoConsultation, startVideoConsultation } from "./appointment-video.service.js";
 
 export async function bookAppointmentController(request: Request, response: Response): Promise<void> {
   if (!request.authUser) throw new ApiError(401, "Authentication is required.");
@@ -142,4 +143,22 @@ export async function getPrescriptionController(request: Request, response: Resp
     String(request.params.appointmentId),
   );
   response.status(200).json(createApiResponse("Prescription loaded.", prescription));
+}
+
+export async function startVideoConsultationController(request: Request, response: Response): Promise<void> {
+  if (!request.authUser) throw new ApiError(401, "Authentication is required.");
+  const access = await startVideoConsultation(request.authUser, String(request.params.appointmentId));
+  response.status(200).json(createApiResponse("Video consultation started.", access));
+}
+
+export async function accessVideoConsultationController(request: Request, response: Response): Promise<void> {
+  if (!request.authUser) throw new ApiError(401, "Authentication is required.");
+  const access = await accessVideoConsultation(request.authUser, String(request.params.appointmentId));
+  response.status(200).json(createApiResponse("Video consultation access granted.", access));
+}
+
+export async function endVideoConsultationController(request: Request, response: Response): Promise<void> {
+  if (!request.authUser) throw new ApiError(401, "Authentication is required.");
+  const result = await endVideoConsultation(request.authUser, String(request.params.appointmentId));
+  response.status(200).json(createApiResponse("Video consultation ended.", result));
 }

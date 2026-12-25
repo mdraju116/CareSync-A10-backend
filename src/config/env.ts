@@ -58,6 +58,12 @@ const imgbbApiKey = process.env.IMGBB_API_KEY?.trim() || undefined;
 const sslcommerzStoreId = process.env.SSLCOMMERZ_STORE_ID?.trim() || undefined;
 const sslcommerzStorePassword = process.env.SSLCOMMERZ_STORE_PASSWORD?.trim() || undefined;
 const sslcommerzIsLive = process.env.SSLCOMMERZ_IS_LIVE === "true";
+const jaasAppId = process.env.JAAS_APP_ID?.trim() || undefined;
+const jaasApiKeyId = process.env.JAAS_API_KEY_ID?.trim() || undefined;
+const jaasPrivateKey = process.env.JAAS_PRIVATE_KEY?.trim().replace(/\\n/g, "\n") || undefined;
+if ([jaasAppId, jaasApiKeyId, jaasPrivateKey].some(Boolean) && ![jaasAppId, jaasApiKeyId, jaasPrivateKey].every(Boolean)) {
+  throw new Error("Set JAAS_APP_ID, JAAS_API_KEY_ID, and JAAS_PRIVATE_KEY together.");
+}
 const apiBaseUrl = process.env.API_BASE_URL?.trim() || `http://localhost:${port}`;
 try {
   const parsedApiBaseUrl = new URL(apiBaseUrl);
@@ -86,6 +92,9 @@ export const env = {
   sslcommerzStoreId,
   sslcommerzStorePassword,
   sslcommerzIsLive,
+  jaasAppId,
+  jaasApiKeyId,
+  jaasPrivateKey,
   apiBaseUrl: apiBaseUrl.replace(/\/$/, ""),
   initialAdminEmail,
   initialAdminName,
