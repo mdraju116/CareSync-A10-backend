@@ -50,7 +50,7 @@ export async function listAdminPayments(page: number, limit: number) {
 }
 
 export async function listPatientPayments(patientId: string) {
-  return Payment.find({ patient: patientId })
+  return Payment.find({ patient: patientId, status: { $in: ["Paid", "Failed"] } })
     .select("appointment tranId bankTransactionId amount currency status paidAt createdAt updatedAt")
     .sort({ createdAt: -1 })
     .populate({
@@ -71,7 +71,7 @@ export async function listOperatorPayments(userId: string, page: number, limit: 
   const appointmentIds = await Appointment.find({ doctor: doctor._id }).distinct("_id");
   const [transactions, total] = await Promise.all([
     Payment.aggregate([
-      { $match: { appointment: { $in: appointmentIds } } },
+      { $match: { appointment: { $in: appointmentIds }, status: { $in: ["Paid", "Failed"] } } },
       { $lookup: { from: Appointment.collection.name, localField: "appointment", foreignField: "_id", as: "appointment" } },
       { $unwind: "$appointment" },
       { $sort: { "appointment.date": -1, "appointment.startTime": -1, paidAt: -1, createdAt: -1 } },
@@ -100,7 +100,7 @@ export async function listOperatorPayments(userId: string, page: number, limit: 
         },
       },
     ]),
-    Payment.countDocuments({ appointment: { $in: appointmentIds } }),
+    Payment.countDocuments({ appointment: { $in: appointmentIds }, status: { $in: ["Paid", "Failed"] } }),
   ]);
   return { transactions, pagination: { page, limit, total, totalPages: Math.ceil(total / limit) } };
 }
@@ -166,6 +166,41 @@ export async function initiateAppointmentPayment(patientId: string, appointmentI
     }
     throw error;
   }
+}
+
+export async function abandonPendingAppointmentCheckout(patientId: string, appointmentId: string) {
+  if (!/^[a-f\d]{24}$/i.test(appointmentId)) throw new ApiError(400, "Appointment ID is invalid.");
+
+  const session = await mongoose.startSession();
+  let abandoned = false;
+  try {
+    await session.withTransaction(async () => {
+      abandoned = false;
+      const appointment = await Appointment.findOne({ _id: appointmentId, patient: patientId, status: "Pending" }).session(session);
+      if (!appointment) return;
+
+      const paidPayment = await Payment.exists({ appointment: appointment._id, patient: patientId, status: "Paid" }).session(session);
+      if (paidPayment) return;
+
+      const cancelled = await Appointment.findOneAndUpdate(
+        { _id: appointment._id, patient: patientId, status: "Pending" },
+        { $set: { status: "Cancelled" } },
+        { returnDocument: "after", session },
+      );
+      if (!cancelled) return;
+
+      await Payment.updateOne(
+        { appointment: appointment._id, patient: patientId, status: "Pending" },
+        { $set: { status: "Cancelled" } },
+        { session },
+      );
+      await Slot.updateOne({ _id: appointment.slot, isBooked: true }, { $set: { isBooked: false } }, { session });
+      abandoned = true;
+    });
+  } finally {
+    await session.endSession();
+  }
+  return { abandoned };
 }
 
 async function resolveValidationIdByTransactionId(tranId: string, config: { storeId: string; storePassword: string }): Promise<string> {

@@ -2,7 +2,7 @@ import type { Request, Response } from "express";
 import { ApiError } from "../../utils/ApiError.js";
 import { env } from "../../config/env.js";
 import { createApiResponse } from "../../utils/ApiResponse.js";
-import { handlePaymentCallback, initiateAppointmentPayment, listAdminPayments, listOperatorPayments, listPatientPayments } from "./payment.service.js";
+import { abandonPendingAppointmentCheckout, handlePaymentCallback, initiateAppointmentPayment, listAdminPayments, listOperatorPayments, listPatientPayments } from "./payment.service.js";
 
 export async function initiatePaymentController(request: Request, response: Response): Promise<void> {
   if (!request.authUser) throw new ApiError(401, "Authentication is required.");
@@ -10,6 +10,12 @@ export async function initiatePaymentController(request: Request, response: Resp
   const clientOrigin = typeof request.body?.clientOrigin === "string" ? request.body.clientOrigin : "";
   const payment = await initiateAppointmentPayment(request.authUser.id, appointmentId, clientOrigin);
   response.status(201).json(createApiResponse("Payment session created.", payment));
+}
+
+export async function abandonPendingAppointmentCheckoutController(request: Request, response: Response): Promise<void> {
+  if (!request.authUser) throw new ApiError(401, "Authentication is required.");
+  const result = await abandonPendingAppointmentCheckout(request.authUser.id, String(request.params.appointmentId));
+  response.status(200).json(createApiResponse("Pending checkout was abandoned.", result));
 }
 
 function callbackPayload(request: Request): Record<string, unknown> {

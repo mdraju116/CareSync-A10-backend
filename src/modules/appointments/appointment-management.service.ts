@@ -23,8 +23,14 @@ async function getOwnedAppointment(userId: string, appointmentId: string) {
 }
 
 export async function listPatientAppointments(patientId: string, completed: boolean, cancelled = false) {
-  const statuses: AppointmentStatus[] = completed ? ["Completed"] : cancelled ? ["Cancelled"] : ["Pending", "Confirmed", "In-Progress"];
-  return Appointment.find({ patient: patientId, status: { $in: statuses } })
+  const statuses: AppointmentStatus[] = completed ? ["Completed"] : cancelled ? ["Cancelled"] : ["Confirmed", "In-Progress"];
+  const filter: Record<string, unknown> = { patient: patientId, status: { $in: statuses } };
+  if (cancelled) {
+    const paidAppointmentIds = await Payment.distinct("appointment", { patient: patientId, status: "Paid" });
+    if (!paidAppointmentIds.length) return [];
+    filter._id = { $in: paidAppointmentIds };
+  }
+  return Appointment.find(filter)
     .select("-consultationNotes -attachments -videoConsultation.roomName")
     .sort({ date: 1, startTime: 1 })
     .populate({
@@ -40,7 +46,7 @@ export async function listPatientAppointments(patientId: string, completed: bool
 
 export async function listOperatorQueue(userId: string) {
   const doctor = await getDoctorForOperator(userId);
-  return Appointment.find({ doctor: doctor._id, status: { $in: ["Pending", "Confirmed", "In-Progress", "Completed"] } })
+  return Appointment.find({ doctor: doctor._id, status: { $in: ["Confirmed", "In-Progress", "Completed"] } })
     .select("-videoConsultation.roomName")
     .sort({ date: 1, startTime: 1 })
     .populate("patient", "name email phone avatarUrl")

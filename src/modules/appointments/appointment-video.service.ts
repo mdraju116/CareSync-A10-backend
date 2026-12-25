@@ -199,14 +199,21 @@ export async function endVideoConsultation(user: PublicUser, appointmentId: stri
   try {
     response = await fetch("https://8x8.vc/v1/_jaas/conference-commands/v1/meeting", {
       method: "POST",
-      headers: { Authorization: `Bearer ${generateAdminToken()}`, "Content-Type": "application/json" },
+      headers: { Authorization: `Bearer ${generateAdminToken()}`, "Content-Type": "application/json", Accept: "*/*" },
       body: JSON.stringify({ action: "DESTROY", payload: { conferenceFullName } }),
       signal: AbortSignal.timeout(10_000),
     });
   } catch {
     throw new ApiError(502, "JaaS could not be reached. The consultation is still open; try ending it again.");
   }
-  if (!response.ok && response.status !== 404) throw new ApiError(502, "JaaS could not end the meeting. The consultation is still open; try again.");
+  const providerMessage = response.ok ? "" : await response.text().catch(() => "");
+  const conferenceAlreadyAbsent = response.status === 404
+    || response.status === 410
+    || (response.status === 400 && /(?:conference|room).{0,80}(?:not found|does not exist|not exist|not active)|(?:not found|does not exist|not exist|not active).{0,80}(?:conference|room)|no active .{0,200}@conference\./i.test(providerMessage));
+  if (!response.ok && !conferenceAlreadyAbsent) {
+    const detail = providerMessage.replace(/\\s+/g, " ").trim().slice(0, 180);
+    throw new ApiError(502, `JaaS could not end the meeting (HTTP ${response.status}${detail ? `: ${detail}` : ""}). The consultation is still open; try again.`);
+  }
 
   const endedAt = new Date();
   const ended = await Appointment.findOneAndUpdate(
