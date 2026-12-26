@@ -1,6 +1,71 @@
 # CareSync Backend
 
+## Application overview
+
 CareSync is a modular Express API built with TypeScript, MongoDB, and Mongoose. It supports authentication, doctor and department discovery, booking, payments, reviews, analytics, the AI assistant, support requests, and profile management.
+
+## Project links
+
+- **Live site:** [caresync-healthcare.vercel.app](https://caresync-healthcare.vercel.app)
+- **Backend:** [care-sync-a10-backend.vercel.app](https://care-sync-a10-backend.vercel.app)
+- **Frontend repository:** [mdraju116/CareSync-A10](https://github.com/mdraju116/CareSync-A10)
+- **Backend repository:** [mdraju116/CareSync-A10-backend](https://github.com/mdraju116/CareSync-A10-backend)
+
+## API routes
+
+All routes are under `/api`. Authenticated requests use the `caresync_session` HttpOnly cookie. Browser requests must include credentials and come from an origin listed in `CLIENT_URLS` (or the legacy `CLIENT_URL`).
+
+| Area | Routes | Access |
+| --- | --- | --- |
+| Health | `GET /health` | Public |
+| Auth | `POST /auth/register`, `POST /auth/login`, `POST /auth/google`, `GET /auth/me`, `POST /auth/logout` | Public/session |
+| Users | `GET /users/me`, `PATCH /users/me`, `POST /users/me/avatar`, paginated `GET /users/admin`, `PATCH /users/:userId/admin` | Signed-in user; admin management routes require Admin |
+| Departments | `GET /departments`, `GET /departments/:departmentId`, department `POST`/`PATCH`/`DELETE` | Reads public; writes Admin |
+| Doctors | `GET /doctors`, `GET /doctors/:doctorId`, operator `GET /doctors/me`, `POST /doctors/me`, `PATCH /doctors/me`, admin applications/status/verification routes | Public, Operator, or Admin by route |
+| Slots | `GET /slots`, `GET /slots/me`, slot `POST`/`PATCH`/`DELETE` | Reads public; management Operator |
+| Appointments | booking, patient upcoming/completed, operator queue, cancellation, progress, attendance, consultation, prescriptions, and video start/access/end | Patient/Operator/Admin by route; video restricted to the appointment patient and assigned doctor |
+| Payments | `POST /payments/initiate`, patient `GET /payments/my`, paginated admin `GET /payments/admin`, `GET` or `POST /payments/callback/:kind` | Patient/admin by route; gateway callbacks public and validated server-side |
+| Analytics | `GET /analytics/operator`, `GET /analytics/admin` | Operator, Admin |
+| Reviews | `POST /reviews`, `GET /reviews`, `GET /reviews/my`, `GET /reviews/doctor/:doctorId`, admin `GET /reviews/admin/requests`, `PATCH /reviews/admin/:reviewId/status` | Patient submission/history; public lists approved reviews; moderation requires Admin |
+| AI | `POST /ai/chat` | Public, rate limited |
+| Contact | `POST /contact`, paginated `GET /contact/admin`, `PATCH /contact/admin/:ticketId/close` | Submission public and rate limited; inbox actions require Admin |
+
+## Project structure
+
+```text
+caresync-backend/
+|-- documentation/           # Assignment brief and development plans
+|-- src/
+|   |-- config/              # Environment and database setup
+|   |-- middlewares/         # Request, database, rate-limit, and error middleware
+|   |-- modules/             # Feature API modules
+|   |   |-- ai/              # AI chat and directory suggestions
+|   |   |-- analytics/       # Operator and admin analytics
+|   |   |-- appointments/    # Booking and consultation workflows
+|   |   |-- auth/            # Login, registration, sessions, and role checks
+|   |   |-- contact/         # Support ticket submission and administration
+|   |   |-- departments/     # Department directory and admin management
+|   |   |-- doctors/         # Doctor profiles, applications, and verification
+|   |   |-- payments/        # SSLCommerz checkout and payment records
+|   |   |-- prescriptions/   # Prescription model
+|   |   |-- reviews/         # Patient reviews and moderation
+|   |   |-- slots/           # Doctor availability and booking slots
+|   |   `-- users/           # Profiles, avatars, and admin user management
+|   |-- types/               # Express request type extensions
+|   |-- utils/               # API responses, errors, and async handler
+|   |-- app.ts               # Express app and API route mounting
+|   `-- server.ts            # Database startup and HTTP server
+|-- .postman/                # Postman collection resources
+|-- .env.example             # Environment variable template
+|-- agent.md                 # Backend contribution instructions
+|-- index.ts                 # Package entry point
+|-- package.json
+|-- package-lock.json
+|-- tsconfig.json
+`-- README.md
+```
+
+Each feature module keeps its routes, controllers, services, validation, and models together where applicable.
 
 ## Requirements
 
@@ -44,24 +109,9 @@ The server connects to MongoDB and seeds the initial admin (when all three `INIT
 | `IMGBB_API_KEY` | For uploads | ImgBB API key; kept server-side |
 | `JAAS_APP_ID`, `JAAS_API_KEY_ID`, `JAAS_PRIVATE_KEY` | For video | JaaS App ID, matching API key ID (full `AppID/keyId` or key ID suffix), and RSA private key PEM; keep all values on the backend |
 
-## API overview
+## API behavior and contracts
 
-All routes are under `/api`. Authenticated requests use the `caresync_session` HttpOnly cookie. Browser requests must include credentials and come from an origin listed in `CLIENT_URLS` (or the legacy `CLIENT_URL`).
-
-| Area | Routes | Access |
-| --- | --- | --- |
-| Health | `GET /health` | Public |
-| Auth | `POST /auth/register`, `POST /auth/login`, `POST /auth/google`, `GET /auth/me`, `POST /auth/logout` | Public/session |
-| Users | `GET /users/me`, `PATCH /users/me`, `POST /users/me/avatar`, paginated `GET /users/admin`, `PATCH /users/:userId/admin` | Signed-in user; admin management routes require Admin |
-| Departments | `GET /departments`, `GET /departments/:departmentId`, department `POST`/`PATCH`/`DELETE` | Reads public; writes Admin |
-| Doctors | `GET /doctors`, `GET /doctors/:doctorId`, operator `GET /doctors/me`, `POST /doctors/me`, `PATCH /doctors/me`, admin applications/status/verification routes | Public, Operator, or Admin by route |
-| Slots | `GET /slots`, `GET /slots/me`, slot `POST`/`PATCH`/`DELETE` | Reads public; management Operator |
-| Appointments | booking, patient upcoming/completed, operator queue, cancellation, progress, attendance, consultation, prescriptions, and video start/access/end | Patient/Operator/Admin by route; video restricted to the appointment patient and assigned doctor |
-| Payments | `POST /payments/initiate`, patient `GET /payments/my`, paginated admin `GET /payments/admin`, `GET` or `POST /payments/callback/:kind` | Patient/admin by route; gateway callbacks public and validated server-side |
-| Analytics | `GET /analytics/operator`, `GET /analytics/admin` | Operator, Admin |
-| Reviews | `POST /reviews`, `GET /reviews`, `GET /reviews/my`, `GET /reviews/doctor/:doctorId`, admin `GET /reviews/admin/requests`, `PATCH /reviews/admin/:reviewId/status` | Patient submission/history; public lists approved reviews; moderation requires Admin |
-| AI | `POST /ai/chat` | Public, rate limited |
-| Contact | `POST /contact`, paginated `GET /contact/admin`, `PATCH /contact/admin/:ticketId/close` | Submission public and rate limited; inbox actions require Admin |
+### Directory and analytics
 
 The public `GET /api/departments` response includes `doctorCount`, counting approved doctors whose accounts are active.
 
@@ -69,14 +119,27 @@ The admin analytics response includes `totalAppointments` (all records), `active
 
 The authenticated operator `GET /api/doctors/me` response includes `doctorId`. The doctor Reviews page uses that ID with `GET /api/reviews/doctor/:doctorId`, which returns only approved reviews for the verified doctor profile.
 
+### Prescriptions
+
 Doctors can issue up to two prescriptions per appointment with `POST /api/appointments/:appointmentId/prescription`, during an active or completed consultation. Each prescription contains 1–30 medicines. `GET /api/appointments/:appointmentId/prescription` returns all prescriptions for an appointment to its patient, owning doctor, or an admin. The backend removes the legacy unique-per-appointment index at startup so the two-prescription limit can be enforced by the service.
+
+### Consultation notes and attachments
 
 Doctor consultation notes are saved through `PATCH /api/appointments/:appointmentId/consultation`. Doctors can upload PDF, JPG, JPEG, and PNG attachments up to 4 MiB each with `POST /api/appointments/:appointmentId/consultation/attachments`, download them with the matching `GET` route, and remove them with the matching `DELETE` route. All file routes require the owning Operator session; files are stored in MongoDB GridFS. Patient appointment responses omit consultation notes and attachment metadata.
 
+### Video consultations
+
 Video consultations use `POST /api/appointments/:appointmentId/video/start` (assigned Operator), `POST /api/appointments/:appointmentId/video/access` (assigned Operator or patient), and `POST /api/appointments/:appointmentId/video/end` (assigned Operator). Video access requires a verified `Paid` payment, an `Online` slot, and a `Confirmed` or `In-Progress` appointment. The doctor starts the consultation, which moves a confirmed appointment to `In-Progress`; ending destroys the JaaS conference and closes video access without completing the appointment. Participant tokens are short-lived, room-scoped, and signed only by the backend. Appointment lists omit the room name.
 
+### Appointment and payment lifecycle
+
 Patients can list their cancelled, previously paid appointments with `GET /api/appointments/my/cancelled` and cancel their own confirmed appointments with `PATCH /api/appointments/:appointmentId/cancel`. Cancellation releases the booked slot but does not issue a payment refund. Returning from SSLCommerz checkout calls the authenticated patient route `POST /api/payments/:appointmentId/abandon`, which atomically cancels only a pending unpaid checkout and releases its slot. Unpaid pending bookings and unpaid checkout cancellations are omitted from patient appointment lists. The operator queue (`GET /api/appointments/operator/queue`) includes confirmed, in-progress, and completed visits; Pending bookings are excluded. Doctor analytics exclude unpaid Pending bookings and unpaid checkout cancellations from appointment totals and monthly counts, while retaining paid cancellations. Patient and doctor payment histories show paid and failed transactions; pending and cancelled checkout attempts are hidden. Failed transactions are shown as “Payment failed.”
+
+### Reviews
+
 Patients can submit one 1–5 star review per completed appointment. `GET /api/reviews/my` returns appointment IDs already reviewed; public review listings are paginated.
+
+### Admin privacy and permissions
 
 Admin user updates return only public account fields. An admin cannot change their own role or active status, and the last active admin cannot be demoted or suspended. Admin payment listings omit gateway session secrets.
 

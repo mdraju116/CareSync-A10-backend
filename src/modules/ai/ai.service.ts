@@ -14,11 +14,12 @@ function terms(text: string): string[] {
   const words = (text.toLowerCase().match(/[a-z]{3,}/g) ?? [])
     .filter((word) => !["the", "and", "for", "with", "have", "what", "can", "you", "from", "that", "this"].includes(word));
   const specialtyAliases: Record<string, string[]> = {
-    headache: ["neurology"], headaches: ["neurology"], migraine: ["neurology"], migraines: ["neurology"],
+    headache: ["neurology"], headaches: ["neurology"], headace: ["neurology"], headach: ["neurology"], migraine: ["neurology"], migraines: ["neurology"],
     seizure: ["neurology"], seizures: ["neurology"], numbness: ["neurology"],
     heart: ["cardiology"], cardiac: ["cardiology"], chest: ["cardiology"],
     skin: ["dermatology"], rash: ["dermatology"], rashes: ["dermatology"],
     child: ["pediatrics"], children: ["pediatrics"], infant: ["pediatrics"],
+    fever: ["general medicine"], cough: ["general medicine"], cold: ["general medicine"], flu: ["general medicine"],
     stomach: ["gastroenterology"], digestion: ["gastroenterology"],
     eye: ["ophthalmology"], vision: ["ophthalmology"],
     bone: ["orthopedics"], joint: ["orthopedics"], joints: ["orthopedics"],
@@ -67,7 +68,7 @@ export async function chatWithAssistant(messages: ChatMessage[]) {
       headers: { "content-type": "application/json", "x-goog-api-key": env.geminiApiKey },
       body: JSON.stringify({
         systemInstruction: {
-          parts: [{ text: `You are the CareSync health information assistant. Give cautious, plain-language general information. Do not diagnose, prescribe medication, claim certainty, or tell users to delay care. Ask them to consult a licensed clinician for personal medical decisions. If symptoms could be an emergency, clearly tell them to contact local emergency services immediately. Start health-related replies with one brief, natural acknowledgment of the patient's feeling or concern; avoid repeating the same formulaic opening, and do not begin every reply with a routine apology. Continue the current conversation instead of responding as if each message is a new chat. For health-related replies, end with exactly these two clearly labeled lines: Specialist or department: [doctor name and department, or a relevant department] and Other suggestion: [one safe, practical next step]. Use only a specialist or department present in the directory context, prefer an appropriate verified doctor when one matches, and never invent availability. If no relevant directory option exists, say so on the first line. The second line should give one practical, safe next step and must repeat emergency guidance when symptoms suggest an emergency. Directory context: ${context}` }],
+          parts: [{ text: `You are the CareSync health information assistant. Give cautious, plain-language general information. Do not diagnose, prescribe medication, claim certainty, or tell users to delay care. Ask them to consult a licensed clinician for personal medical decisions. If symptoms could be an emergency, clearly tell them to contact local emergency services immediately. Start health-related replies with one brief, natural acknowledgment of the patient's feeling or concern; avoid repeating the same formulaic opening, and do not begin every reply with a routine apology. Continue the current conversation instead of responding as if each message is a new chat. For platform questions about booking, payment, account access, or using CareSync, answer the platform question directly and do not add specialist or department suggestions; never recommend General Medicine for those questions. Platform facts: patients can browse verified doctors and available appointment slots, choose a slot, and complete payment through SSLCommerz to confirm a booking; the consultation fee is shown with the slot. For actual health concerns or symptoms, end with exactly these two clearly labeled lines: Specialist or department: [doctor name and department, or a relevant department] and Other suggestion: [one safe, practical next step]. Use only a specialist or department present in the directory context, prefer an appropriate verified doctor when one matches, and never invent availability. If no relevant directory option exists, say so on the first line. The second line should give one practical, safe next step and must repeat emergency guidance when symptoms suggest an emergency. Directory context: ${context}` }],
         },
         contents: messages.map((message) => ({ role: message.role, parts: [{ text: message.content }] })),
         generationConfig: {
