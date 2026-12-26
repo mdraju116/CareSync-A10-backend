@@ -65,7 +65,7 @@ All routes are under `/api`. Authenticated requests use the `caresync_session` H
 
 The public `GET /api/departments` response includes `doctorCount`, counting approved doctors whose accounts are active.
 
-The admin analytics response includes `paidAppointmentsByDoctor`, with the verified paid appointment count for each doctor.
+The admin analytics response includes `totalAppointments` (all records), `activeAppointments` (Pending, Confirmed, or In-Progress), `completedAppointments`, `cancelledAppointments`, and `paidAppointmentsByDoctor` (the verified paid appointment count for each doctor).
 
 The authenticated operator `GET /api/doctors/me` response includes `doctorId`. The doctor Reviews page uses that ID with `GET /api/reviews/doctor/:doctorId`, which returns only approved reviews for the verified doctor profile.
 

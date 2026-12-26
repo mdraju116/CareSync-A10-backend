@@ -136,10 +136,13 @@ async function paidAppointmentsByDoctor() {
 }
 export async function getAdminAnalytics() {
   const activeStatuses: AppointmentStatus[] = ["Pending", "Confirmed", "In-Progress"];
-  const [totalUsers, totalDoctors, activeAppointments, monthlyAppointments, revenue, topSpecialties, doctorPaidAppointments] = await Promise.all([
+  const [totalUsers, totalDoctors, totalAppointments, activeAppointments, completedAppointments, cancelledAppointments, monthlyAppointments, revenue, topSpecialties, doctorPaidAppointments] = await Promise.all([
     User.countDocuments({ isActive: true }),
     Doctor.countDocuments({ status: "Approved" }),
+    Appointment.countDocuments({}),
     Appointment.countDocuments({ status: { $in: activeStatuses } }),
+    Appointment.countDocuments({ status: "Completed" }),
+    Appointment.countDocuments({ status: "Cancelled" }),
     Appointment.aggregate(monthlyAppointmentsPipeline({})),
     Payment.aggregate([
       { $match: { status: "Paid" } },
@@ -161,7 +164,10 @@ export async function getAdminAnalytics() {
   return {
     totalUsers,
     totalApprovedDoctors: totalDoctors,
+    totalAppointments,
     activeAppointments,
+    completedAppointments,
+    cancelledAppointments,
     monthlyAppointments,
     totalRevenue: revenueSummary.totalRevenue,
     paidAppointments: revenueSummary.paidAppointments,
